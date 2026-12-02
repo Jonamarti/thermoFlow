@@ -43,7 +43,10 @@ test(
       assert.ok((await vectors()) > 0);
       const before = await speed();
       await mkdir("artifacts", { recursive: true });
-      await page.screenshot({ path: "artifacts/convection-temperature-desktop.png", fullPage: true });
+      await page.screenshot({
+        path: "artifacts/convection-temperature-desktop.png",
+        fullPage: true,
+      });
       await page.locator("#flow-mode").selectOption("pressure");
       assert.match(await page.locator("#flow-high").textContent(), /Pa/);
       await page.screenshot({ path: "artifacts/convection-pressure-desktop.png", fullPage: true });
@@ -76,7 +79,10 @@ test(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
         true,
       );
-      await page.screenshot({ path: "artifacts/convection-temperature-mobile.png", fullPage: true });
+      await page.screenshot({
+        path: "artifacts/convection-temperature-mobile.png",
+        fullPage: true,
+      });
       assert.equal(await page.locator("#flow-error").isHidden(), true);
       assert.deepEqual(errors, []);
     } finally {

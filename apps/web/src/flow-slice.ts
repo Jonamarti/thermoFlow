@@ -7,11 +7,7 @@ const DIRECTIONS = [0, 1, 2] as const;
 export const DISPLAY_REST_MPS = 1e-10;
 
 /** Average the two adjacent normal MAC faces for display only. */
-export function cellVelocity(
-  grid: SealedMacGrid,
-  field: MacFaceField,
-  cell: Vector3,
-): Vector3 {
+export function cellVelocity(grid: SealedMacGrid, field: MacFaceField, cell: Vector3): Vector3 {
   const result: [number, number, number] = [0, 0, 0];
   grid.cellIndex(...cell);
   for (const a of DIRECTIONS) {
