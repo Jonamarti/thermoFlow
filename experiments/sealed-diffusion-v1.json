@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "conductivityWmK": 8.616,
+  "meanTemperatureK": 293.15,
+  "amplitudeK": 10,
+  "exteriorTemperatureK": 278.15,
+  "durationS": 1,
+  "uniformCellSizeM": 0.2,
+  "uniformSteps": 10,
+  "spatialCoarseCells": 8,
+  "temporalCells": 16,
+  "temporalCoarseSteps": 10
+}
