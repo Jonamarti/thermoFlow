@@ -1,0 +1,9 @@
+export {
+  createSealedMacGrid,
+  MAX_GRID_CELLS,
+  MAX_GRID_FACES,
+  type Axis,
+  type GridFace,
+  type SealedMacGrid,
+  type Vector3,
+} from "./sealed-mac-grid.js";
