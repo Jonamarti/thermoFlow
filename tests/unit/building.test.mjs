@@ -47,7 +47,8 @@ test("single rectangular room has four unique exterior walls and correct volume"
   const result = inspectBuilding(building([room("kitchen", 0, 0, 4, 3)]));
   assert.equal(result.walls.length, 4);
   assert.equal(result.floorAreaM2, 12);
-  assert.equal(result.airVolumeM3, 31.2);
+  // SI volume is Float64; allow only arithmetic roundoff, as in the original fixture.
+  assert.ok(Math.abs(result.airVolumeM3 - 31.2) < 1e-12);
   assert.ok(result.walls.every((w) => (w.negativeRoomId === null) !== (w.positiveRoomId === null)));
   assert.deepEqual(
     result.walls.map((w) => w.id),
@@ -56,10 +57,7 @@ test("single rectangular room has four unique exterior walls and correct volume"
 });
 
 test("adjacent rooms have one shared wall and one interior door", () => {
-  const input = building(
-    [room("a", 0, 0, 4, 3), room("b", 4, 0, 2, 3)],
-    [door("x:4000:0:3000")],
-  );
+  const input = building([room("a", 0, 0, 4, 3), room("b", 4, 0, 2, 3)], [door("x:4000:0:3000")]);
   const result = inspectBuilding(input);
   const interior = result.walls.filter((w) => w.negativeRoomId && w.positiveRoomId);
   assert.equal(result.walls.length, 7);
@@ -72,9 +70,7 @@ test("adjacent rooms have one shared wall and one interior door", () => {
 });
 
 test("partial adjacency splits walls at T junctions, without duplicate surfaces", () => {
-  const result = inspectBuilding(
-    building([room("a", 0, 0, 4, 4), room("b", 4, 1, 2, 2)]),
-  );
+  const result = inspectBuilding(building([room("a", 0, 0, 4, 4), room("b", 4, 1, 2, 2)]));
   const onJoin = result.walls.filter((w) => w.axis === "x" && w.coordinateM === 4);
   assert.deepEqual(
     onJoin.map((w) => [w.startM, w.endM, w.negativeRoomId, w.positiveRoomId]),

@@ -132,11 +132,15 @@ function opening(
   if (kind === "door" && (sill !== 0 || operation !== "hinged" || input.shutter)) {
     throw new RangeError("Doors must be floor-level, hinged and without a shutter.");
   }
-  if (kind === "window" && (operation === "hinged" || (wall.negativeRoomId && wall.positiveRoomId))) {
+  if (
+    kind === "window" &&
+    (operation === "hinged" || (wall.negativeRoomId && wall.positiveRoomId))
+  ) {
     throw new RangeError("Windows require an exterior wall and a supported window operation.");
   }
   const hinge = input.hinge === null ? null : choice(input.hinge, ["start", "end"], "Hinge");
-  const swing = input.swing === null ? null : choice(input.swing, ["negative", "positive"], "Swing");
+  const swing =
+    input.swing === null ? null : choice(input.swing, ["negative", "positive"], "Swing");
   if (operation === "fixed" ? hinge !== null || swing !== null : hinge === null || swing === null) {
     throw new RangeError("Fixed openings have no hinge/swing; operable openings require both.");
   }

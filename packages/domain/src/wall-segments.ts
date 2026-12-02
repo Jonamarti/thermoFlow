@@ -27,9 +27,7 @@ export function deriveWallSegments(rectangles: readonly RectMm[]): readonly Wall
     for (const coordinate of coordinates) {
       const edges = groups.get(coordinate);
       if (!edges) throw new Error("Missing edge group.");
-      const endpoints = [...new Set(edges.flatMap((e) => [e.start, e.end]))].sort(
-        (a, b) => a - b,
-      );
+      const endpoints = [...new Set(edges.flatMap((e) => [e.start, e.end]))].sort((a, b) => a - b);
       for (let i = 0; i + 1 < endpoints.length; i++) {
         const start = endpoints[i]!;
         const end = endpoints[i + 1]!;
