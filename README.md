@@ -12,7 +12,7 @@ En Settings → Pages → Build and deployment → Source, seleccionar GitHub Ac
 
 ## Experimentos y arquitectura
 
-`npm run check` comprueba también límites de importación entre paquetes y compila el núcleo sin DOM ni tipos de Node. Los contratos de dependencia se prueban mediante AST de TypeScript. Las comprobaciones no sustituyen el lint y el formato pendientes.
+`npm run check` comprueba también límites de importación entre paquetes y compila el núcleo sin DOM ni tipos de Node. Los contratos de dependencia se prueban mediante AST de TypeScript. Biome 2.3.8, fijado por versión y lockfile, añade lint de errores básicos y formato de TypeScript, JavaScript, CSS y JSON seleccionados. Ejecuta `npm run lint`, `npm run format:check` o `npm run format` (este último modifica archivos). `npm run check` incluye ambas comprobaciones. HTML, Markdown, YAML y package-lock.json no están sujetos aún al formato de Biome.
 
 En Actions → CPU experiments → Run workflow se pueden configurar horas simuladas (1–168), paso temporal (divisor entero de 3600 s), temperatura interior (-30 a 50 °C) y temperaturas exteriores (1–16 valores distintos). El CLI acepta las variables EXPERIMENT_HOURS, EXPERIMENT_STEP_S, EXPERIMENT_INITIAL_C y EXPERIMENT_EXTERIORS_C. La ejecución por defecto conserva las 125 muestras de la primera versión; los barridos están limitados a 2 millones de avances. Los informes incluyen SHA, configuración, CPU, tiempos y balances. Este experimento analítico no mide rendimiento de CFD espacial.
 
@@ -22,4 +22,4 @@ En el CI de PR, pages-status proporciona un informe de solo lectura de la config
 
 Paredes, techo, suelo, puerta y ventana idealmente impermeables y adiabáticos. Cambiar exterior no modifica temperatura interior ni reinicia el reloj; reiniciar aplica el interior inicial. El corte 3D es únicamente visual. Las aberturas dinámicas y el campo espacial se implementarán en fases posteriores.
 
-Consultar AGENTS.md, docs/architecture.md y docs/physics/sealed-room.md. En esta primera sección vertical usamos TypeScript estricto para dominio, física, simulación y UI, módulos ES nativos y un adaptador gráfico JS aislado en vez de añadir Vite/workspaces prematuramente. Node test sustituye provisionalmente Vitest; el empaquetado estático mínimo utiliza tsc y copia de recursos. Pendiente completar lint/formato, tipado de Three.js y demás requisitos de #1; no se declara M00 completo.
+Consultar AGENTS.md, docs/architecture.md y docs/physics/sealed-room.md. En esta primera sección vertical usamos TypeScript estricto para dominio, física, simulación y UI, módulos ES nativos y un adaptador gráfico JS aislado en vez de añadir Vite/workspaces prematuramente. Node test sustituye provisionalmente Vitest; el empaquetado estático mínimo utiliza tsc y copia de recursos. Pendiente tipado de Three.js y demás requisitos de #1; no se declara M00 completo.

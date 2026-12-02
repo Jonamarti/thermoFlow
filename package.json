@@ -10,17 +10,21 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.core.json",
     "build": "node scripts/build.mjs",
     "test": "node --test tests/unit/*.test.mjs",
-    "check": "npm run check:architecture && npm run typecheck && npm run build && npm test",
+    "check": "npm run check:architecture && npm run lint && npm run format:check && npm run typecheck && npm run build && npm test",
     "serve": "node scripts/serve.mjs",
     "test:browser": "node --test tests/browser/*.test.mjs",
     "experiment": "node scripts/experiment.mjs",
-    "check:architecture": "node scripts/check-boundaries.mjs"
+    "check:architecture": "node scripts/check-boundaries.mjs",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "format:check": "biome format ."
   },
   "dependencies": {
     "three": "0.180.0"
   },
   "devDependencies": {
-    "typescript": "5.9.3",
-    "playwright-core": "1.58.2"
+    "@biomejs/biome": "2.3.8",
+    "playwright-core": "1.58.2",
+    "typescript": "5.9.3"
   }
 }

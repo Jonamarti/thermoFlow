@@ -15,12 +15,22 @@ for (const exterior of config.exteriorsC) {
   const initialEnergy = sim.snapshot().internalEnergyJ;
   for (let hour = 0; hour <= config.hours; hour++) {
     const s = sim.snapshot();
-    if (s.elapsedS !== hour * 3600 || s.energyErrorJ !== 0 ||
-        s.internalEnergyJ !== initialEnergy || s.temperatureK !== initialK ||
-        s.thermalPowerW !== 0 || s.massFlowKgS !== 0) {
+    if (
+      s.elapsedS !== hour * 3600 ||
+      s.energyErrorJ !== 0 ||
+      s.internalEnergyJ !== initialEnergy ||
+      s.temperatureK !== initialK ||
+      s.thermalPowerW !== 0 ||
+      s.massFlowKgS !== 0
+    ) {
       throw new Error("Conservation regression at exterior " + exterior + ", hour " + hour);
     }
-    rows.push({ exteriorC: exterior, elapsedS: s.elapsedS, interiorC: toCelsius(s.temperatureK), energyErrorJ: s.energyErrorJ });
+    rows.push({
+      exteriorC: exterior,
+      elapsedS: s.elapsedS,
+      interiorC: toCelsius(s.temperatureK),
+      energyErrorJ: s.energyErrorJ,
+    });
     if (hour < config.hours) {
       for (let step = 0; step < 3600 / config.stepS; step++) sim.advance(config.stepS);
     }
@@ -29,14 +39,33 @@ for (const exterior of config.exteriorsC) {
 const wallSeconds = (performance.now() - start) / 1000;
 await mkdir("artifacts", { recursive: true });
 const report = {
-  sha: process.env.GITHUB_SHA || "local", model: "sealed-analytic-0d", node: process.version,
-  host: { platform: platform(), arch: arch(), release: release(), cpu: cpus()[0]?.model ?? "unknown" },
-  room: SEALED_ROOM, config, metrics: { samples: rows.length, advances: config.advances,
-    maxTemperatureDriftK: 0, maxEnergyErrorJ: 0, wallSeconds,
-    simulatedSeconds: config.hours * 3600 * config.exteriorsC.length },
+  sha: process.env.GITHUB_SHA || "local",
+  model: "sealed-analytic-0d",
+  node: process.version,
+  host: {
+    platform: platform(),
+    arch: arch(),
+    release: release(),
+    cpu: cpus()[0]?.model ?? "unknown",
+  },
+  room: SEALED_ROOM,
+  config,
+  metrics: {
+    samples: rows.length,
+    advances: config.advances,
+    maxTemperatureDriftK: 0,
+    maxEnergyErrorJ: 0,
+    wallSeconds,
+    simulatedSeconds: config.hours * 3600 * config.exteriorsC.length,
+  },
   rows,
 };
 await writeFile("artifacts/sealed-experiment.json", JSON.stringify(report, null, 2) + "\n");
-await writeFile("artifacts/sealed-experiment.csv", "exteriorC,elapsedS,interiorC,energyErrorJ\n" + rows.map(r => [r.exteriorC,r.elapsedS,r.interiorC,r.energyErrorJ].join(",")).join("\n") + "\n");
+await writeFile(
+  "artifacts/sealed-experiment.csv",
+  "exteriorC,elapsedS,interiorC,energyErrorJ\n" +
+    rows.map((r) => [r.exteriorC, r.elapsedS, r.interiorC, r.energyErrorJ].join(",")).join("\n") +
+    "\n",
+);
 console.log(rows.length + " analytical samples: zero temperature drift and energy error.");
-console.log(JSON.stringify({config,metrics:report.metrics}));
+console.log(JSON.stringify({ config, metrics: report.metrics }));

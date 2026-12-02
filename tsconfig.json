@@ -3,11 +3,7 @@
     "target": "ES2022",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "lib": [
-      "ES2022",
-      "DOM",
-      "DOM.Iterable"
-    ],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
@@ -20,9 +16,5 @@
     "outDir": "dist",
     "skipLibCheck": true
   },
-  "include": [
-    "packages/*/src/**/*.ts",
-    "apps/web/src/**/*.ts",
-    "apps/web/src/**/*.js"
-  ]
+  "include": ["packages/*/src/**/*.ts", "apps/web/src/**/*.ts", "apps/web/src/**/*.js"]
 }

@@ -22,9 +22,7 @@ export function sealedState(temperatureK: number, volumeM3: number): SealedState
   return Object.freeze({ temperatureK, internalEnergyJ, thermalPowerW: 0, massFlowKgS: 0 });
 }
 
-export function advanceSealed(
-  state: SealedState, exteriorK: number, seconds: number,
-): SealedState {
+export function advanceSealed(state: SealedState, exteriorK: number, seconds: number): SealedState {
   kelvin(exteriorK);
   if (!Number.isFinite(seconds) || seconds < 0) throw new RangeError("Invalid time step.");
   // Exterior does not enter the balance because every boundary flux is exactly zero.
