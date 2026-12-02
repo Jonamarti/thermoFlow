@@ -58,7 +58,10 @@ export {
   type DiffusionSnapshot,
 } from "./sealed-diffusion-simulation.js";
 
-export { createSealedDiffusionCosineCase } from "./diffusion-cosine-case.js";
+export {
+  createSealedDiffusionCosineCase,
+  createSealedConvectionCosineCase,
+} from "./diffusion-cosine-case.js";
 
 export {
   SealedConvectionSimulation,

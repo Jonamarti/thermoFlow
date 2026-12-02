@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#142633">
+  <title>ThermoFlow · Laboratorio de convección</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="./">Thermo<span>Flow</span></a><span class="tag">Laboratorio 03 · Convección CPU Float64</span></header>
+  <main>
+    <div class="intro">
+      <p class="eyebrow">03 / FLUJO Y TEMPERATURA</p>
+      <h1>Convección en una habitación cerrada</h1>
+      <p>Recinto 4 × 3 × 2,6 m, malla diagnóstica de 120 celdas (6 × 5 × 4). Paredes impermeables y adiabáticas. <a href="./spatial.html">Laboratorio de difusión (3.900 celdas)</a>.</p>
+      <p class="flow-warning">Modelo numérico de referencia, no predicción calibrada. Convergencia espacial de la velocidad transitoria aún no demostrada.</p>
+    </div>
+    <div class="layout">
+      <section class="card spatial-view" aria-label="Campos calculados">
+        <p class="eyebrow">CORTE DEL CAMPO 3D</p>
+        <div class="spatial-selectors">
+          <div><label for="flow-mode">Capa</label><select id="flow-mode"><option value="temperature">Temperatura</option><option value="speed">Módulo de velocidad</option><option value="pressure" disabled>Presión de perturbación</option></select></div>
+          <div><label for="flow-plane">Plano</label><select id="flow-plane"><option value="xz">XZ · altura</option><option value="xy">XY · planta</option><option value="yz">YZ · lateral</option></select></div>
+          <div><label for="flow-scale">Escala</label><select id="flow-scale"><option value="auto">Automática · campo completo</option><option value="fixed">Fija · comparaciones</option></select></div>
+          <div><label for="flow-overlay">Vectores de velocidad</label><label class="flow-check"><input id="flow-overlay" type="checkbox" checked> Superponer flechas</label></div>
+        </div>
+        <label for="flow-layer">Posición del corte <output id="flow-position"></output></label>
+        <input id="flow-layer" type="range" min="0" max="4" step="1" value="2">
+        <div class="raster-frame"><div class="raster-wrap" id="flow-raster">
+          <canvas id="flow-canvas" role="img" aria-label="Corte del campo calculado"></canvas>
+          <svg id="flow-arrows" preserveAspectRatio="none" aria-hidden="true"><path id="flow-arrow-path" fill="none" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <div id="probe-marker" aria-hidden="true"></div>
+        </div></div>
+        <div id="flow-legend" class="legend-bar" aria-hidden="true"></div>
+        <div class="legend-labels"><span id="flow-low"></span><span id="flow-high"></span></div>
+        <p class="cutaway" id="flow-orientation"></p>
+        <p class="cutaway" id="flow-vector-scale"></p>
+        <p class="cutaway">Flechas: componentes en el plano, promediadas de las caras MAC; longitud relativa a la escala, no trayectorias. Se omiten residuos ≤ 10⁻¹⁰ m/s. Pulsa una celda para consultar la sonda.</p>
+        <p class="eyebrow">SONDA VIRTUAL</p>
+        <p id="flow-probe-coordinate"></p>
+        <h2 id="flow-probe"></h2>
+        <p id="flow-components"></p><p id="flow-probe-pressure"></p>
+      </section>
+      <section class="controls card" aria-label="Controles del laboratorio">
+        <p class="eyebrow">EXPERIMENTO CPU</p>
+        <label for="flow-case">Estado inicial (reinicia el reloj)</label>
+        <select id="flow-case"><option value="lateral">Contraste lateral · gravedad activa</option><option value="stable">Estratificación vertical estable</option><option value="uniform">Uniforme · 20 °C</option><option value="no-gravity">Contraste lateral · gravedad 0</option></select>
+        <p class="cutaway">Media 20 °C, amplitud 5 K, contraste inicial cosenoidal. Coeficientes sintéticos k = 8,616 W/(m·K), ν = 0,01 m²/s; sin calentamiento de paredes.</p>
+        <div class="clock"><span>Tiempo físico</span><strong id="flow-clock" data-seconds="0">0 / 10 s</strong></div>
+        <div class="inline actions"><button id="flow-run" type="button">Iniciar</button><button id="flow-step" type="button" class="secondary">+0,25 s</button></div>
+        <button id="flow-reset" type="button" class="secondary">Reiniciar</button>
+        <p class="cutaway">Avances de 0,25 s físicos, subpasos adaptativos con máximo 0,0625 s. Fin a los 10 s. Presión disponible tras el primer paso; corrección de perturbación con media cero, no presión atmosférica.</p>
+        <div class="readouts"><div class="readout"><span>Velocidad máxima en centro</span><strong id="flow-max" data-mps="0">0 m/s</strong></div><div class="readout cold"><span>Temperatura media</span><strong id="flow-mean"></strong></div></div>
+        <dl><div><dt>Error térmico acumulado</dt><dd id="flow-energy"></dd></div><div><dt>Divergencia máxima</dt><dd id="flow-divergence"></dd></div><div><dt>Último dt</dt><dd id="flow-dt"></dd></div><div><dt>Subpasos</dt><dd id="flow-steps"></dd></div></dl>
+        <p id="flow-error" role="alert" hidden></p>
+      </section>
+    </div>
+    <footer><span>ThermoFlow · <span id="flow-version">Versión sin verificar</span></span><a href="https://github.com/Jonamarti/thermoFlow/issues/30">Desarrollo del visor ↗</a></footer>
+  </main>
+  <script type="module" src="./apps/web/src/convection.js"></script>
+</body>
+</html>
