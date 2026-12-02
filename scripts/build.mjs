@@ -12,3 +12,8 @@ await cp("node_modules/three/LICENSE", "dist/vendor/three/LICENSE");
 await cp("apps/web/index.html", "dist/index.html");
 await cp("apps/web/styles.css", "dist/styles.css");
 await writeFile("dist/.nojekyll", "");
+
+// Public release marker: reproducible, contains no runtime secrets.
+const commit = process.env.GITHUB_SHA ?? "local";
+if (commit !== "local" && !/^[0-9a-f]{40}$/.test(commit)) throw new Error("Invalid build SHA.");
+await writeFile("dist/version.json", JSON.stringify({ commit, model: "sealed-analytic-0d" }) + "\n");
