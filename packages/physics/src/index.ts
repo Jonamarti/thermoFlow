@@ -69,3 +69,10 @@ export {
   type BuoyancyStep,
   type SealedBuoyancy,
 } from "./sealed-buoyancy.js";
+
+export {
+  createSealedViscosity,
+  type SealedViscosity,
+  type ViscosityDiagnostics,
+  type ViscosityStep,
+} from "./sealed-viscosity.js";
