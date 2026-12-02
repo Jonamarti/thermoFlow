@@ -184,7 +184,9 @@ test("semi-discrete Neumann mode shows first-order temporal convergence", (t) =>
     errors.push(rms(evolve(op, cosine(n, 10), steps, 1 / steps), exact));
   }
   const ratios = [errors[0] / errors[1], errors[1] / errors[2]];
-  t.diagnostic(JSON.stringify({ kind: "temporal", dtS: [0.1, 0.05, 0.025], errorsK: errors, ratios }));
+  t.diagnostic(
+    JSON.stringify({ kind: "temporal", dtS: [0.1, 0.05, 0.025], errorsK: errors, ratios }),
+  );
   for (const ratio of ratios) assert.ok(ratio >= 1.8 && ratio <= 2.2);
 });
 
