@@ -1,0 +1,20 @@
+# M03-B — Thermal boundaries for the impermeable room, v1
+
+Refs #29/#4/#17. First independent thermal operator; no change to the original sealed adiabatic diffusion or coupled clock yet. Six whole rectangular surfaces xMin/xMax/yMin/yMax/floor (z=0)/ceiling (z=height), each with exactly one versioned law. Openings remain sealed; no change in grid volume, mass or MAC normal velocities. The strict domain contract accepts only schemaVersion 1 and all six explicit surfaces; default is deeply frozen adiabatic. Positive power and energy mean INTO the air. Per-face exchange reservoir temperature is explicitly configured, independent of the legacy scenario exterior; later commands must document how a global exterior is mapped to these reservoirs. No wall heat capacity, solid material solver, radiation or HVAC model.
+
+## Finite volume equations
+
+For each cell, C=rho cv V (rho=1.2 kg/m3, cv=718 J/(kg K)). Interior exchange uses existing conservative diffusion k A (T_neighbor-T_cell)/d. At a wall face of area A, with adjacent cell-center distance d/2:
+
+- adiabatic: Q=0 W.
+- temperature: Q=G(T_wall-T_cell), G=A/(d/(2k)).
+- flux: Q=A q_in, q_in signed W/m², independent of k.
+- exchange: Q=G(T_ext-T_cell), G=A/(d/(2k)+1/h), with h>=0 W/(m² K); h=0 gives zero. k=0 disables temperature and exchange conduction. The series resistance separates prescribed exterior temperature from the air-side wall-face temperature; h represents the effective wall-to-reservoir resistance, not a second imposed wall temperature. This idealized coefficient is not a calibrated wall U-value.
+
+All fluxes use the OLD field. T_new=T_old+dt/C*(sum interior Q+sum boundary Q). The unchanged interior step is reused, then the boundary increment evaluated from old T is added; no sequential time splitting between diffusion contributions. The explicit stability bound is dt<=1/max_i(sum interior rates+sum G_wall/C). For a rectangular grid, compute the exact maximum as the sum of per-axis maxima; include both low/high boundaries when n=1, and both corner/edge directions. For nonnegative conductances, with no prescribed flux the update is a convex combination (subject to roundoff), so extrema lie between initial and reservoir temperatures. Prescribed flux is an affine source/sink; the conductance CFL does not guarantee positivity against arbitrary cooling, so reject a nonpositive resulting Kelvin field rather than clamp. Zero dt returns independent arrays. No hidden substeps. Reject nonfinite or unrepresentable coefficients, input fields or energy arithmetic.
+
+Diagnostics: instantaneous per-surface power W at the diagnosed field; integrated per-surface energy J in step = dt times OLD-field power. Internal energy change minus sum of those energies must satisfy relative 1e-12 using max(Uold,Unew,sum abs surface energies) as scale. Opposite wall powers can cancel; retain separate signed terms. Zero power does not mean zero velocity, and thermal exchange does not imply mass flow. Later coupled clock will integrate accepted-step energies, preserve fields on configuration change, and bound Boussinesq density anomaly; this PR does not yet expose the laws through the viewer.
+
+## Independent tests
+
+Exact all-adiabatic equivalence with old solver; strict configuration, ownership, six-face signs and areas for an anisotropic one-cell box; one-cell half-cell conduction and series resistance with closed form exponential, first-order time convergence; two-sided steady linear Dirichlet profile and second-order spatial convergence of a sine transient with dt proportional to h²; one-cell dual-wall stability and additive flux, k=0, h=0, invalid dt/temperature/cooling. Prescribed input flux checks U-U0=q A t, even at k=0. Existing adiabatic regressions remain unchanged. The next PR integrates this operator into the physical clock, tracks energy by surface and exposes commands; then compare hot floor/cold ceiling, stable reverse case and side-heated cavity with suitable independent reference. No calibration or spatial convection validation claimed here.
