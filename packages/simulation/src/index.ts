@@ -1,0 +1,52 @@
+import { kelvin, roomVolumeM3, type RoomDimensions } from "../../domain/src/index.js";
+import { advanceSealed, sealedState, type SealedState } from "../../physics/src/index.js";
+
+export interface Snapshot extends SealedState {
+  readonly elapsedS: number;
+  readonly exteriorK: number;
+  readonly volumeM3: number;
+  readonly energyErrorJ: number;
+}
+
+export class SealedSimulation {
+  readonly #volume: number;
+  #state: SealedState;
+  #exteriorK: number;
+  #elapsedS = 0;
+  #initialEnergyJ: number;
+
+  constructor(dimensions: RoomDimensions, initialK: number, exteriorK: number) {
+    this.#volume = roomVolumeM3(dimensions);
+    this.#exteriorK = kelvin(exteriorK);
+    this.#state = sealedState(initialK, this.#volume);
+    this.#initialEnergyJ = this.#state.internalEnergyJ;
+  }
+
+  setExterior(temperatureK: number): void {
+    this.#exteriorK = kelvin(temperatureK);
+  }
+
+  advance(seconds: number): void {
+    const next = advanceSealed(this.#state, this.#exteriorK, seconds);
+    const elapsed = this.#elapsedS + seconds;
+    if (!Number.isFinite(elapsed)) throw new RangeError("Clock overflow.");
+    this.#state = next;
+    this.#elapsedS = elapsed;
+  }
+
+  reset(initialK: number): void {
+    this.#state = sealedState(initialK, this.#volume);
+    this.#initialEnergyJ = this.#state.internalEnergyJ;
+    this.#elapsedS = 0;
+  }
+
+  snapshot(): Snapshot {
+    return Object.freeze({
+      ...this.#state,
+      elapsedS: this.#elapsedS,
+      exteriorK: this.#exteriorK,
+      volumeM3: this.#volume,
+      energyErrorJ: this.#state.internalEnergyJ - this.#initialEnergyJ,
+    });
+  }
+}

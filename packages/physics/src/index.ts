@@ -1,0 +1,32 @@
+import { kelvin } from "../../domain/src/index.js";
+
+/** Analytical zero-dimensional energy balance, NOT spatial CFD.
+ * Rigid sealed adiabatic room; dry air, no sources, no work or mass exchange.
+ * U = m cv T; dU/dt = 0, so temperature remains invariant.
+ */
+export const DRY_AIR_DENSITY_KG_M3 = 1.2;
+export const DRY_AIR_CV_J_KG_K = 718;
+
+export interface SealedState {
+  readonly temperatureK: number;
+  readonly internalEnergyJ: number;
+  readonly thermalPowerW: 0;
+  readonly massFlowKgS: 0;
+}
+
+export function sealedState(temperatureK: number, volumeM3: number): SealedState {
+  kelvin(temperatureK);
+  if (!Number.isFinite(volumeM3) || volumeM3 <= 0) throw new RangeError("Invalid volume.");
+  const internalEnergyJ = DRY_AIR_DENSITY_KG_M3 * volumeM3 * DRY_AIR_CV_J_KG_K * temperatureK;
+  if (!Number.isFinite(internalEnergyJ)) throw new RangeError("Energy overflow.");
+  return Object.freeze({ temperatureK, internalEnergyJ, thermalPowerW: 0, massFlowKgS: 0 });
+}
+
+export function advanceSealed(
+  state: SealedState, exteriorK: number, seconds: number,
+): SealedState {
+  kelvin(exteriorK);
+  if (!Number.isFinite(seconds) || seconds < 0) throw new RangeError("Invalid time step.");
+  // Exterior does not enter the balance because every boundary flux is exactly zero.
+  return state;
+}
