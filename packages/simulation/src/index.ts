@@ -59,3 +59,15 @@ export {
 } from "./sealed-diffusion-simulation.js";
 
 export { createSealedDiffusionCosineCase } from "./diffusion-cosine-case.js";
+
+export {
+  SealedConvectionSimulation,
+  type ConvectionSnapshot,
+} from "./sealed-convection-simulation.js";
+export {
+  CONVECTION_WORK_LIMITS,
+  type ConvectionWorkLimits,
+  type ConvectionWork,
+  type ConvectionMechanicalBalance,
+} from "./convection-budget.js";
+export { type SealedConvectionOptions, type ConvectionStepDiagnostics } from "./sealed-convection-step.js";
