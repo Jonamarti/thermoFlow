@@ -8,13 +8,13 @@ import {
 import type { Axis, SealedMacGrid } from "../../mesh/src/index.js";
 import { createSealedDiffusion, type DiffusionDiagnostics } from "./sealed-diffusion.js";
 
-export type SurfacePower = Readonly<Record<ThermalSurface, number>>;
+export type SurfaceThermalValues = Readonly<Record<ThermalSurface, number>>;
 
 export interface BoundaryDiffusionDiagnostics
   extends Omit<DiffusionDiagnostics, "boundaryThermalPowerW"> {
   /** Instantaneous inward power of this temperature snapshot, not the last step average. */
   readonly boundaryThermalPowerW: number;
-  readonly surfaceThermalPowerW: SurfacePower;
+  readonly surfaceThermalPowerW: SurfaceThermalValues;
 }
 
 export interface BoundaryDiffusionStep {
@@ -22,8 +22,8 @@ export interface BoundaryDiffusionStep {
   readonly diagnostics: BoundaryDiffusionDiagnostics;
   readonly dtS: number;
   readonly maxStableStepS: number;
-  readonly appliedSurfacePowerW: SurfacePower;
-  readonly surfaceEnergyJ: SurfacePower;
+  readonly appliedSurfacePowerW: SurfaceThermalValues;
+  readonly surfaceEnergyJ: SurfaceThermalValues;
   readonly boundaryEnergyJ: number;
   readonly energyErrorJ: number;
   readonly relativeEnergyError: number;
@@ -63,7 +63,7 @@ function zeros(): Record<ThermalSurface, number> {
   return { xMin: 0, xMax: 0, yMin: 0, yMax: 0, zMin: 0, zMax: 0 };
 }
 
-function sum(values: SurfacePower): number {
+function sum(values: SurfaceThermalValues): number {
   let total = 0;
   let correction = 0;
   for (const surface of THERMAL_SURFACES) {
@@ -107,7 +107,8 @@ function surfaceLaw(
   if (conductanceWK <= 0) throw new RangeError("Unrepresentable surface conductance.");
   return {
     conductanceWK,
-    targetK: boundary.kind === "temperature" ? boundary.temperatureK : boundary.exteriorTemperatureK,
+    targetK:
+      boundary.kind === "temperature" ? boundary.temperatureK : boundary.exteriorTemperatureK,
     fixedPowerW: 0,
   };
 }
@@ -180,7 +181,7 @@ export function createSealedBoundaryDiffusion(
   const maxStableStepS = Math.min(cap, diffusion.maxStableStepS);
   if (maxStableStepS <= 0) throw new RangeError("Unrepresentable boundary diffusion step.");
 
-  function power(field: Float64Array, dtS: number, delta?: Float64Array): SurfacePower {
+  function power(field: Float64Array, dtS: number, delta?: Float64Array): SurfaceThermalValues {
     const values = zeros();
     const corrections = zeros();
     for (const face of faces) {

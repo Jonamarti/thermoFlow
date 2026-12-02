@@ -44,7 +44,7 @@ function near(a, b, tolerance = 1e-10) {
   assert.ok(Math.abs(a - b) <= tolerance, a + " != " + b);
 }
 
-test("strict thermal boundary document is canonical, immutable and rejects invalid combinations", () => {
+test("thermal boundary document is canonical, immutable and rejects invalid combinations", () => {
   const input = boundaries({ zMin: { kind: "temperature", temperatureK: 310 } });
   const result = inspectThermalBoundaries(input);
   input.surfaces.zMin.temperatureK = 400;
@@ -84,7 +84,7 @@ test("adiabatic fields exactly reproduce the original diffusion operator", () =>
   assert.equal(field[0], 295);
 });
 
-test("six surface laws use the correct area, sign, half-cell resistance and old temperature", () => {
+test("six surfaces use correct areas, signs, resistances and old temperatures", () => {
   const grid = box(2, 3, 4, 4);
   const k = 6;
   const op = createSealedBoundaryDiffusion(
@@ -115,7 +115,7 @@ test("six surface laws use the correct area, sign, half-cell resistance and old 
   assert.equal(field[0], 300);
 });
 
-test("zero conductivity and zero reservoir coefficient isolate conductive surfaces but not prescribed flux", () => {
+test("zero conductivity or reservoir coefficient isolates conductive surfaces", () => {
   const grid = box(1, 1, 1, 1);
   const spec = boundaries({
     xMin: { kind: "temperature", temperatureK: 330 },
@@ -136,7 +136,7 @@ test("zero conductivity and zero reservoir coefficient isolate conductive surfac
   assert.equal(insulating.step(new Float64Array([300]), 100).temperatureK[0], 300);
 });
 
-test("two prescribed face temperatures preserve the exact linear cell-average steady solution", () => {
+test("prescribed temperatures preserve the exact linear cell-average steady solution", () => {
   for (const n of [4, 8, 16]) {
     const grid = box(1, 0.01, 0.01, 1 / n);
     const op = createSealedBoundaryDiffusion(
@@ -186,7 +186,7 @@ test("Dirichlet sine mode decay rate converges at second order in space", (t) =>
   t.diagnostic(JSON.stringify({ kind: "boundary-dirichlet-space", errors, ratios }));
 });
 
-test("Robin single-cell cooling agrees with exponential reference and first-order time convergence", (t) => {
+test("Robin cooling agrees with the exponential reference and first-order convergence", (t) => {
   const grid = box(1, 1, 1, 1);
   const k = volumetricCapacity / 2;
   const op = createSealedBoundaryDiffusion(
@@ -215,7 +215,7 @@ test("Robin single-cell cooling agrees with exponential reference and first-orde
   t.diagnostic(JSON.stringify({ kind: "boundary-robin-time", errors, ratios, reference }));
 });
 
-test("combined boundary rate limits Euler and rejected heat extraction does not mutate the field", () => {
+test("combined rate limits Euler and invalid heat extraction preserves the field", () => {
   const grid = box(1, 1, 1, 1);
   const field = new Float64Array([300]);
   const op = createSealedBoundaryDiffusion(

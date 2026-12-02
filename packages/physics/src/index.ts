@@ -89,5 +89,5 @@ export {
   type BoundaryDiffusionDiagnostics,
   type BoundaryDiffusionStep,
   type SealedBoundaryDiffusion,
-  type SurfacePower,
+  type SurfaceThermalValues,
 } from "./sealed-boundary-diffusion.js";
