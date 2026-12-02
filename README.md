@@ -18,6 +18,8 @@ En Actions → CPU experiments → Run workflow se pueden configurar horas simul
 
 En el CI de PR, pages-status proporciona un informe de solo lectura de la configuración visible de Pages, los últimos workflows de main y los códigos HTTP de la URL pública y version.json. Una ejecución correcta del diagnóstico no prueba que el despliegue haya funcionado: consultar las conclusiones de deploy y verify-live, y el SHA servido. No se modifican permisos ni configuración del repo.
 
+El banco de pruebas espacial sellado se ejecuta con `npm run experiment:diffusion` tras `npm run check`. Genera CSV/JSON con siete casos, conservación, convergencia espacial/temporal y campos finales calculados; la configuración y los criterios están en [docs/physics/diffusion-experiment.md](docs/physics/diffusion-experiment.md). Se ejecuta también en CI y no sustituye al experimento 0D. La aplicación publicada sigue mostrando el modelo analítico, no un campo CFD.
+
 ## Alcance
 
 Paredes, techo, suelo, puerta y ventana idealmente impermeables y adiabáticos. Cambiar exterior no modifica temperatura interior ni reinicia el reloj; reiniciar aplica el interior inicial. El corte 3D es únicamente visual. Las aberturas dinámicas y el campo espacial se implementarán en fases posteriores.

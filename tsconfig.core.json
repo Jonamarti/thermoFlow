@@ -11,6 +11,7 @@
     "packages/mesh/src/**/*.ts",
     "packages/physics/src/**/*.ts",
     "packages/simulation/src/**/*.ts",
-    "packages/templates/src/**/*.ts"
+    "packages/templates/src/**/*.ts",
+    "packages/experiments/src/**/*.ts"
   ]
 }
