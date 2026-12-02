@@ -11,6 +11,8 @@ const AXES = ["x", "y", "z"] as const;
 export interface ProjectionOptions {
   readonly maxIterations?: number;
   readonly maxFaceVisits?: number;
+  /** Optional stricter absolute cap; never relaxes the default acceptance. */
+  readonly absoluteToleranceCapPerS?: number;
 }
 
 export interface ProjectionDiagnostics {
@@ -117,7 +119,17 @@ export function projectSealedVelocity(
   const op = createSealedMacOperators(grid);
   const initialDivergence = op.divergence(predictor);
   const initialNorm = normInf(initialDivergence);
-  const tolerance = PRESSURE_ABSOLUTE_TOLERANCE_PER_S + PRESSURE_RELATIVE_TOLERANCE * initialNorm;
+  const cap = options.absoluteToleranceCapPerS;
+  if (
+    cap !== undefined &&
+    (!Number.isFinite(cap) || cap <= 0 || cap > PRESSURE_ABSOLUTE_TOLERANCE_PER_S)
+  ) {
+    throw new RangeError("Invalid absolute pressure tolerance cap.");
+  }
+  const tolerance = Math.min(
+    PRESSURE_ABSOLUTE_TOLERANCE_PER_S + PRESSURE_RELATIVE_TOLERANCE * initialNorm,
+    cap ?? Infinity,
+  );
   const rhs = initialDivergence.map((v) => -v);
   const compatible = new Float64Array(rhs);
   const rhsMean = center(compatible);
