@@ -1,0 +1,25 @@
+{
+  "name": "thermoflow",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/unit/*.test.mjs",
+    "check": "npm run typecheck && npm run build && npm test",
+    "serve": "node scripts/serve.mjs",
+    "test:browser": "node --test tests/browser/*.test.mjs",
+    "experiment": "node scripts/experiment.mjs"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "playwright-core": "1.58.2"
+  }
+}

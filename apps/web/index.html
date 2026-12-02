@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#142633">
+  <title>ThermoFlow · Laboratorio térmico</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="importmap">
+    {"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}
+  </script>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="./">Thermo<span>Flow</span></a><span class="tag">Laboratorio 01 · Modelo ideal</span></header>
+  <main>
+    <div class="intro"><p class="eyebrow">01 / VERIFICACIÓN FÍSICA</p><h1>Habitación aislada</h1><p>Comprueba el balance de energía en una estancia cerrada. Modifica el exterior sin alterar el estado interior.</p></div>
+    <div class="layout">
+      <section class="viewport card" aria-label="Vista tridimensional de la habitación">
+        <div class="viewport-top"><span class="pill">● Recinto hermético</span><button id="camera-reset" type="button" class="secondary">Restablecer vista</button></div>
+        <div id="scene" data-status="loading" role="img" aria-label="Habitación isométrica con paredes azul claro, suelo de madera, ventana y puerta cerradas"></div>
+        <p id="scene-message" class="scene-message" role="status">Cargando vista 3D…</p>
+        <div class="viewport-bottom"><span>Arrastra para girar · pellizca o rueda para ampliar</span><span>4 × 3 × 2,6 m</span></div>
+        <p class="cutaway">Corte visual: las paredes cercanas y el techo se ocultan para observar el interior, pero permanecen cerrados en el modelo físico.</p>
+      </section>
+      <section class="controls card" aria-label="Controles de simulación">
+        <p class="eyebrow">CONDICIONES DE CONTORNO</p>
+        <div class="readouts">
+          <div class="readout"><span>Interior</span><strong id="inside" data-testid="inside">20,0 °C</strong><small>Temperatura uniforme</small></div>
+          <div class="readout cold"><span>Exterior</span><strong id="outside" data-testid="outside">5,0 °C</strong><small>Depósito exterior</small></div>
+        </div>
+        <label for="outside-input">Temperatura exterior <output id="outside-label">5 °C</output></label>
+        <input id="outside-input" type="range" min="-30" max="50" value="5" step="1">
+        <label for="initial-input">Interior inicial (°C)</label>
+        <div class="inline"><input id="initial-input" type="number" min="-30" max="50" step="0.5" value="20"><button id="reset" type="button" class="secondary">Reiniciar</button></div>
+        <label for="speed">Velocidad del tiempo</label>
+        <select id="speed"><option value="1">1× · tiempo real</option><option value="10">10×</option><option value="60">60×</option><option value="600">600×</option></select>
+        <div class="clock"><span>Tiempo simulado</span><strong id="clock" data-testid="clock" data-seconds="0">00:00:00</strong></div>
+        <div class="inline actions"><button id="run" type="button">Iniciar</button><button id="step" type="button" class="secondary">+60 s</button></div>
+        <p id="error" role="alert" hidden></p>
+      </section>
+    </div>
+    <section class="card diagnostics" aria-label="Diagnósticos físicos">
+      <div><p class="eyebrow">BALANCE DE ENERGÍA</p><h2>Sin intercambio térmico</h2><p>Modelo analítico 0D: aire seco, volumen fijo, paredes, techo, suelo, puerta y ventana idealmente adiabáticos e impermeables. Sin fuentes ni trabajo. No es aún CFD ni predice una casa real.</p></div>
+      <dl><div><dt>Volumen</dt><dd id="volume">31,2 m³</dd></div><div><dt>Potencia térmica</dt><dd id="power">0 W</dd></div><div><dt>Flujo másico</dt><dd id="mass">0 kg/s</dd></div><div><dt>Variación de energía</dt><dd id="energy" data-testid="energy">0 J</dd></div></dl>
+    </section>
+    <footer><span>ThermoFlow · Modelo de referencia v0.1</span><a href="https://github.com/Jonamarti/thermoFlow">Código y desarrollo ↗</a></footer>
+  </main>
+  <script type="module" src="./apps/web/src/main.js"></script>
+</body>
+</html>
