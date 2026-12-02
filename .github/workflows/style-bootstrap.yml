@@ -1,0 +1,36 @@
+name: Prepare style tooling
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  prepare-style:
+    if: github.head_ref == 'ci/style-and-lint'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm install --save-dev --save-exact @biomejs/biome@2.3.8
+      - name: Generate scripts and format sources
+        run: |
+          npm pkg set 'scripts.lint=biome lint .' 'scripts.format=biome format --write .' 'scripts.format:check=biome format .' 'scripts.check=npm run check:architecture && npm run lint && npm run format:check && npm run typecheck && npm run build && npm test'
+          npx --no-install biome format --write .
+      - name: Emit proposed tracked source changes for review
+        run: |
+          node --input-type=module <<'JS'
+          import {execFileSync} from "node:child_process";
+          import {readFileSync} from "node:fs";
+          for (const path of execFileSync("git",["diff","--name-only","-z"],{encoding:"utf8"}).split("\0").filter(Boolean)) {
+            if (!/^(package(?:-lock)?\.json|biome\.json|tsconfig[^/]*\.json|(?:packages|apps\/web\/src|scripts|tests)\/[^\n]+|apps\/web\/styles\.css)$/.test(path)) throw new Error("Unexpected file: " + path);
+            const content=readFileSync(path,"utf8");
+            console.log("STYLE_FILE_JSON "+JSON.stringify({path,content}));
+          }
+          JS
+      - run: npm run check
+      - run: npm run experiment
