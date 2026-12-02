@@ -41,3 +41,10 @@ export {
   type MacFaceField,
   type SealedMacOperators,
 } from "./sealed-mac-operators.js";
+
+export {
+  createSealedViscosity,
+  type SealedViscosity,
+  type ViscosityDiagnostics,
+  type ViscosityStep,
+} from "./sealed-viscosity.js";
