@@ -10,9 +10,13 @@ const apiRoot = "https://api.github.com/repos/" + repository;
 async function api(path) {
   try {
     const response = await fetch(apiRoot + path, {
-      headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28" },
-      redirect: "error", signal: AbortSignal.timeout(10000),
+      headers: {
+        Authorization: "Bearer " + token,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
+      redirect: "error",
+      signal: AbortSignal.timeout(10000),
     });
     if (!response.ok) return { status: response.status, data: null };
     return { status: response.status, data: await response.json() };
@@ -24,7 +28,10 @@ async function publicResponse(url, json = false) {
   try {
     const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(10000) });
     const data = json && response.ok ? await response.json() : null;
-    return { status: response.status, ...(data ? { commit: data.commit ?? null, model: data.model ?? null } : {}) };
+    return {
+      status: response.status,
+      ...(data ? { commit: data.commit ?? null, model: data.model ?? null } : {}),
+    };
   } catch (error) {
     return { status: null, error: String(error) };
   }
@@ -41,16 +48,33 @@ const [pages, main, runs, home, marker] = await Promise.all([
 const recent = [];
 for (const run of runs.data?.workflow_runs ?? []) {
   const jobs = await api("/actions/runs/" + run.id + "/jobs?per_page=30");
-  recent.push({ id: run.id, url: run.html_url, sha: run.head_sha, status: run.status, conclusion: run.conclusion,
-    jobsHttp: jobs.status, jobs: (jobs.data?.jobs ?? []).map(job => ({
-      id: job.id, name: job.name, status: job.status, conclusion: job.conclusion,
-    })) });
+  recent.push({
+    id: run.id,
+    url: run.html_url,
+    sha: run.head_sha,
+    status: run.status,
+    conclusion: run.conclusion,
+    jobsHttp: jobs.status,
+    jobs: (jobs.data?.jobs ?? []).map((job) => ({
+      id: job.id,
+      name: job.name,
+      status: job.status,
+      conclusion: job.conclusion,
+    })),
+  });
 }
 const expectedSha = main.data?.object?.sha ?? null;
 const report = {
-  site: site.href, mainSha: expectedSha,
-  pages: { http: pages.status, buildType: pages.data?.build_type ?? null, url: pages.data?.html_url ?? null },
-  mainHttp: main.status, runsHttp: runs.status, recent,
+  site: site.href,
+  mainSha: expectedSha,
+  pages: {
+    http: pages.status,
+    buildType: pages.data?.build_type ?? null,
+    url: pages.data?.html_url ?? null,
+  },
+  mainHttp: main.status,
+  runsHttp: runs.status,
+  recent,
   public: { home, marker, matchesMain: Boolean(expectedSha && marker.commit === expectedSha) },
   note: "Diagnostic only; a 404 from the API can mean missing configuration or insufficient permission. A successful diagnostic does not mean a successful deployment.",
 };

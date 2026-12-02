@@ -43,7 +43,7 @@ export interface SealedRoom {
 
 export function roomVolumeM3(room: RoomDimensions): number {
   const values = [room.widthM, room.depthM, room.heightM];
-  if (values.some(value => !Number.isFinite(value) || value <= 0)) {
+  if (values.some((value) => !Number.isFinite(value) || value <= 0)) {
     throw new RangeError("Room dimensions must be finite and positive.");
   }
   const volume = room.widthM * room.depthM * room.heightM;
