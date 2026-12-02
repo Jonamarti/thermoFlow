@@ -77,7 +77,7 @@ function dot(a: Float64Array, b: Float64Array): number {
   return sum;
 }
 
-function difference(a: Float64Array, b: Float64Array): Float64Array {
+function difference(a: Float64Array, b: Float64Array): Float64Array<ArrayBuffer> {
   return a.map((v, i) => finite(v - b[i]!));
 }
 
