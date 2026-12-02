@@ -63,8 +63,12 @@ test("thermal boundary contract is strict, canonical and deeply owned", () => {
   assert.equal(result.surfaces.floor.temperatureK, 310);
   assert.throws(() => inspectThermalBoundaries({ ...raw, schemaVersion: 2 }));
   assert.throws(() => inspectThermalBoundaries(config({ floor: { kind: "bad" } })));
-  assert.throws(() => inspectThermalBoundaries(config({ floor: { kind: "adiabatic", fluxWm2: 1 } })));
-  assert.throws(() => inspectThermalBoundaries(config({ floor: { kind: "temperature", temperatureK: 0 } })));
+  assert.throws(() =>
+    inspectThermalBoundaries(config({ floor: { kind: "adiabatic", fluxWm2: 1 } })),
+  );
+  assert.throws(() =>
+    inspectThermalBoundaries(config({ floor: { kind: "temperature", temperatureK: 0 } })),
+  );
   assert.throws(() => inspectThermalBoundaries(config({ floor: { kind: "flux", fluxWm2: NaN } })));
   assert.throws(() =>
     inspectThermalBoundaries(
@@ -140,7 +144,7 @@ test("one-cell half-cell temperature and exterior exchange resistances are indep
   assert.throws(() => op.step(t, 0.34), /unstable/);
 });
 
-test("exterior reservoir exchange converges in time to an independent one-cell exponential", (t) => {
+test("reservoir exchange converges in time to an independent exponential", (t) => {
   const op = createThermalBoundaryDiffusion(
     box(),
     rhoCv,

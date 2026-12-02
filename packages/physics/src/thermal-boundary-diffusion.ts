@@ -15,11 +15,11 @@ const ENERGY_TOLERANCE = 1e-12;
 
 export type SurfaceValues = Readonly<Record<ThermalSurface, number>>;
 
-export interface BoundaryDiffusionDiagnostics extends Omit<DiffusionDiagnostics, "boundaryThermalPowerW"> {
+export type BoundaryDiffusionDiagnostics = Omit<DiffusionDiagnostics, "boundaryThermalPowerW"> & {
   /** Instantaneous power at the diagnosed field; positive into the air. */
   readonly boundaryThermalPowerW: number;
   readonly surfacePowerW: SurfaceValues;
-}
+};
 
 export interface BoundaryDiffusionStep {
   readonly temperatureK: Float64Array;
@@ -108,7 +108,9 @@ export function createThermalBoundaryDiffusion(
   const k = interior.conductivityWmK;
   const laws = THERMAL_SURFACES.map((surface, i) => {
     const normal = Math.floor(i / 2);
-    return law(boundaries.surfaces[surface], grid.faceAreasM2[AXES[normal]!], grid.spacingM[normal]!, k);
+    const area = grid.faceAreasM2[AXES[normal]!];
+    const spacing = grid.spacingM[normal]!;
+    return law(boundaries.surfaces[surface], area, spacing, k);
   });
   let maxRowSum = 0;
   for (const normal of DIRECTIONS) {
@@ -123,8 +125,7 @@ export function createThermalBoundaryDiffusion(
     ) {
       throw new RangeError("Unrepresentable thermal boundary rate.");
     }
-    const row =
-      n === 1 ? low + high : Math.max(rate + low, rate + high, n > 2 ? 2 * rate : 0);
+    const row = n === 1 ? low + high : Math.max(rate + low, rate + high, n > 2 ? 2 * rate : 0);
     maxRowSum = finite(maxRowSum + row);
   }
   let maxStableStepS = Math.min(
