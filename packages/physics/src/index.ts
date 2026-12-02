@@ -35,3 +35,9 @@ export {
   type DiffusionStep,
   type SealedDiffusion,
 } from "./sealed-diffusion.js";
+
+export {
+  createSealedMacOperators,
+  type MacFaceField,
+  type SealedMacOperators,
+} from "./sealed-mac-operators.js";
