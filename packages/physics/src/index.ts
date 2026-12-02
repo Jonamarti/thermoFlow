@@ -50,6 +50,17 @@ export {
 } from "./sealed-mac-operators.js";
 
 export {
+  projectSealedVelocity,
+  MAX_PRESSURE_ITERATIONS,
+  MAX_PRESSURE_FACE_VISITS,
+  PRESSURE_ABSOLUTE_TOLERANCE_PER_S,
+  PRESSURE_RELATIVE_TOLERANCE,
+  type ProjectionOptions,
+  type ProjectionDiagnostics,
+  type PressureProjection,
+} from "./sealed-pressure-projection.js";
+
+export {
   createSealedBuoyancy,
   MAX_BOUSSINESQ_DENSITY_ANOMALY,
   type BuoyancyOptions,
