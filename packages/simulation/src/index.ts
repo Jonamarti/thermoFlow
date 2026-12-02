@@ -50,3 +50,10 @@ export class SealedSimulation {
     });
   }
 }
+
+export {
+  SealedDiffusionSimulation,
+  MAX_ADVANCE_SUBSTEPS,
+  MAX_ADVANCE_CELL_UPDATES,
+  type DiffusionSnapshot,
+} from "./sealed-diffusion-simulation.js";
