@@ -15,6 +15,7 @@
     "test:browser": "node --test tests/browser/*.test.mjs",
     "experiment": "node scripts/experiment.mjs",
     "experiment:diffusion": "node scripts/diffusion-experiment.mjs",
+    "experiment:convection": "node scripts/convection-experiment.mjs",
     "check:architecture": "node scripts/check-boundaries.mjs",
     "lint": "biome lint .",
     "format": "biome format --write .",
