@@ -96,3 +96,30 @@ jobs:
           path: artifacts/
           if-no-files-found: warn
           retention-days: 7
+
+  pages-status:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pages: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Read-only public release and main workflow report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/report-pages.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pages-status
+          path: artifacts/pages-status.json
+          if-no-files-found: warn
+          retention-days: 7
