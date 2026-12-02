@@ -82,13 +82,14 @@ test("scenario round-trips independently of room, opening and state order", () =
   s.openingStates.reverse();
   assert.equal(serializeScenario(s, b), json);
   assert.equal(serializeScenario(result, b), json);
-  assert.deepEqual(result.roomTemperatures.map((r) => r.roomId), ["a", "b"]);
-  assert.deepEqual(result.openingStates.map((o) => o.openingId), [
-    "casement",
-    "door",
-    "fixed",
-    "tilt",
-  ]);
+  assert.deepEqual(
+    result.roomTemperatures.map((r) => r.roomId),
+    ["a", "b"],
+  );
+  assert.deepEqual(
+    result.openingStates.map((o) => o.openingId),
+    ["casement", "door", "fixed", "tilt"],
+  );
 });
 
 test("scenario is a deeply frozen, independent snapshot", () => {
@@ -179,10 +180,7 @@ test("shutter dimensions are consistent and independent of sash mode", () => {
   });
   for (const gap of [0, 0.1, 0.3, 1]) {
     const lowered = 1 - gap;
-    const result = inspectScenario(
-      change("tilt", { loweredHeightM: lowered, bottomGapM: gap }),
-      b,
-    );
+    const result = inspectScenario(change("tilt", { loweredHeightM: lowered, bottomGapM: gap }), b);
     assert.equal(result.openingStates[3].shutter.bottomGapM, gap);
   }
   for (const invalid of [
@@ -194,9 +192,7 @@ test("shutter dimensions are consistent and independent of sash mode", () => {
   ]) {
     assert.throws(() => inspectScenario(change("tilt", invalid), b));
   }
-  assert.throws(() =>
-    inspectScenario(change("door", { loweredHeightM: 0, bottomGapM: 2 }), b),
-  );
+  assert.throws(() => inspectScenario(change("door", { loweredHeightM: 0, bottomGapM: 2 }), b));
 });
 
 test("scenario rejects unsupported versions, fields and nonphysical scalar inputs", () => {
