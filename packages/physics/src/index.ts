@@ -71,6 +71,13 @@ export {
 } from "./sealed-buoyancy.js";
 
 export {
+  createSealedViscosity,
+  type SealedViscosity,
+  type ViscosityDiagnostics,
+  type ViscosityStep,
+} from "./sealed-viscosity.js";
+
+export {
   createSealedMomentumAdvection,
   type SealedMomentumAdvection,
   type MomentumAdvectionDiagnostics,
