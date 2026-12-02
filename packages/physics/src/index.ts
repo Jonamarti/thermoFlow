@@ -76,3 +76,10 @@ export {
   type ViscosityDiagnostics,
   type ViscosityStep,
 } from "./sealed-viscosity.js";
+
+export {
+  createSealedMomentumAdvection,
+  type SealedMomentumAdvection,
+  type MomentumAdvectionDiagnostics,
+  type MomentumAdvectionStep,
+} from "./sealed-momentum-advection.js";
