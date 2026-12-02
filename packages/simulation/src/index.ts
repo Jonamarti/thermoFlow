@@ -57,3 +57,5 @@ export {
   MAX_ADVANCE_CELL_UPDATES,
   type DiffusionSnapshot,
 } from "./sealed-diffusion-simulation.js";
+
+export { createSealedDiffusionCosineCase } from "./diffusion-cosine-case.js";
