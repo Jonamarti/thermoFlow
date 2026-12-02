@@ -45,11 +45,19 @@ export function adaptLegacySealedRoom(
   input: unknown,
   settings: LegacyScenarioSettings,
 ): BuildingScenario {
-  const legacy = record(input, ["schemaVersion", "id", "dimensions", "envelope", "openings"], "Legacy");
+  const legacy = record(
+    input,
+    ["schemaVersion", "id", "dimensions", "envelope", "openings"],
+    "Legacy",
+  );
   if (legacy.schemaVersion !== 1 || legacy.envelope !== "adiabatic-impermeable") {
     throw new RangeError("Unsupported legacy room version or envelope.");
   }
-  const dimensions = record(legacy.dimensions, ["widthM", "depthM", "heightM"], "Legacy dimensions");
+  const dimensions = record(
+    legacy.dimensions,
+    ["widthM", "depthM", "heightM"],
+    "Legacy dimensions",
+  );
   const base = inspectBuilding({
     schemaVersion: 1,
     id: legacy.id,

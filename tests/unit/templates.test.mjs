@@ -33,7 +33,10 @@ test("five synthetic templates have independent expected areas, volumes and topo
     ["dwelling-v1", 4, 48, 4, 6],
   ];
   assert.equal(TEMPLATES.length, expected.length);
-  assert.deepEqual(TEMPLATES.map((t) => t.id), expected.map((e) => e[0]));
+  assert.deepEqual(
+    TEMPLATES.map((t) => t.id),
+    expected.map((e) => e[0]),
+  );
   for (const [id, rooms, area, internalWalls, openingCount] of expected) {
     const t = getTemplate(id);
     const g = inspectBuilding(t.building);
@@ -62,18 +65,14 @@ test("cross ventilation links opposite exterior windows through an actual shared
   const west = wallFor("west-window");
   const east = wallFor("east-window");
   const door = wallFor("connecting-door");
-  assert.deepEqual([west.axis, west.coordinateM, west.negativeRoomId, west.positiveRoomId], [
-    "x",
-    0,
-    null,
-    "west-room",
-  ]);
-  assert.deepEqual([east.axis, east.coordinateM, east.negativeRoomId, east.positiveRoomId], [
-    "x",
-    8,
-    "east-room",
-    null,
-  ]);
+  assert.deepEqual(
+    [west.axis, west.coordinateM, west.negativeRoomId, west.positiveRoomId],
+    ["x", 0, null, "west-room"],
+  );
+  assert.deepEqual(
+    [east.axis, east.coordinateM, east.negativeRoomId, east.positiveRoomId],
+    ["x", 8, "east-room", null],
+  );
   assert.equal(door.negativeRoomId, "west-room");
   assert.equal(door.positiveRoomId, "east-room");
   assert.ok(t.scenario.openingStates.every((o) => o.mode !== "closed"));
@@ -166,7 +165,11 @@ test("adapted sealed fixture preserves the independent analytical solution", () 
     depthM: building.rooms[0].depthM,
     heightM: building.heightM,
   };
-  const original = new SealedSimulation(SEALED_ROOM.dimensions, settings.initialK, settings.exteriorK);
+  const original = new SealedSimulation(
+    SEALED_ROOM.dimensions,
+    settings.initialK,
+    settings.exteriorK,
+  );
   const adapted = new SealedSimulation(
     dimensions,
     scenario.roomTemperatures[0].temperatureK,
