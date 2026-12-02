@@ -50,3 +50,5 @@ export function roomVolumeM3(room: RoomDimensions): number {
   if (!Number.isFinite(volume) || volume <= 0) throw new RangeError("Invalid room volume.");
   return volume;
 }
+
+export * from "./building.js";
