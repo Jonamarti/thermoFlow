@@ -53,6 +53,8 @@ const probe = element("probe-temperature", HTMLElement);
 let simulation: SealedDiffusionSimulation = newCase();
 let state: DiffusionSnapshot = simulation.snapshot();
 let plane: SlicePlane = "xz";
+let probeColumn = 0;
+let probeRow = 0;
 let running = false;
 let history: { timeS: number; temperatureK: number }[] = [];
 
@@ -87,8 +89,8 @@ function selectedCell() {
     simulation.grid,
     plane,
     layerInput.valueAsNumber,
-    columnInput.valueAsNumber - 1,
-    rowInput.valueAsNumber - 1,
+    probeColumn,
+    probeRow,
   );
 }
 
@@ -104,8 +106,22 @@ function configurePlane(): void {
   layerInput.value = String(Math.floor(shape[a.normal] / 2));
   columnInput.max = String(shape[a.horizontal]);
   rowInput.max = String(shape[a.vertical]);
-  columnInput.value = String(1 + Math.floor(shape[a.horizontal] / 2));
-  rowInput.value = String(1 + Math.floor(shape[a.vertical] / 2));
+  probeColumn = Math.floor(shape[a.horizontal] / 2);
+  probeRow = Math.floor(shape[a.vertical] / 2);
+  syncProbeInputs();
+}
+
+function syncProbeInputs(): void {
+  columnInput.value = String(probeColumn + 1);
+  rowInput.value = String(probeRow + 1);
+}
+
+function setProbe(column: number, row: number): void {
+  sliceCell(simulation.grid, plane, layerInput.valueAsNumber, column, row);
+  probeColumn = column;
+  probeRow = row;
+  syncProbeInputs();
+  resetHistory();
 }
 
 function resetHistory(): void {
@@ -159,8 +175,8 @@ function updateRaster(): void {
     "slice-orientation",
     axes[a.horizontal] + " → " + axes[a.vertical] + " ↑ · " + slice.columns + " × " + slice.rows,
   );
-  marker.style.left = (100 * (columnInput.valueAsNumber - 0.5)) / slice.columns + "%";
-  marker.style.top = (100 * (rowInput.valueAsNumber - 0.5)) / slice.rows + "%";
+  marker.style.left = (100 * (probeColumn + 0.5)) / slice.columns + "%";
+  marker.style.top = (100 * (probeRow + 0.5)) / slice.rows + "%";
 }
 
 function render(): void {
@@ -181,7 +197,10 @@ function render(): void {
   minimum.textContent = celsius(state.minTemperatureK);
   maximum.textContent = celsius(state.maxTemperatureK);
   const location = simulation.grid.cellCenterM(simulation.grid.cellIndex(...selectedCell()));
-  text("probe-coordinate", location.map((m, i) => axes[i] + " " + decimal.format(m) + " m").join(" · "));
+  text(
+    "probe-coordinate",
+    location.map((m, i) => axes[i] + " " + decimal.format(m) + " m").join(" · "),
+  );
   const temperature = selectedTemperature();
   probe.dataset.temperatureK = String(temperature);
   probe.textContent = celsius(temperature);
@@ -205,6 +224,7 @@ function handle(operation: () => void): void {
 }
 
 function advance(): void {
+  selectedCell();
   simulation.advanceTo(Math.min(DURATION_S, state.elapsedS + STEP_S));
   state = simulation.snapshot();
   if (state.elapsedS === DURATION_S) running = false;
@@ -238,26 +258,26 @@ layerInput.addEventListener("input", () => handle(resetHistory));
 scale.addEventListener("change", () => handle(() => {}));
 
 for (const input of [columnInput, rowInput]) {
-  input.addEventListener("change", () => {
-    if (!input.checkValidity() || !Number.isInteger(input.valueAsNumber)) {
-      handle(() => {
+  input.addEventListener("change", () =>
+    handle(() => {
+      try {
+        setProbe(columnInput.valueAsNumber - 1, rowInput.valueAsNumber - 1);
+      } catch {
+        syncProbeInputs();
         throw new RangeError("Introduce un índice de celda válido.");
-      });
-      return;
-    }
-    handle(resetHistory);
-  });
+      }
+    }),
+  );
+}
+function pixelIndex(fraction: number, length: number): number {
+  return Math.min(length - 1, Math.max(0, Math.floor(fraction * length)));
 }
 canvas.addEventListener("click", (event) =>
   handle(() => {
     const rect = canvas.getBoundingClientRect();
-    columnInput.value = String(
-      1 + Math.min(canvas.width - 1, Math.max(0, Math.floor(((event.clientX - rect.left) / rect.width) * canvas.width))),
-    );
-    rowInput.value = String(
-      1 + Math.min(canvas.height - 1, Math.max(0, Math.floor(((event.clientY - rect.top) / rect.height) * canvas.height))),
-    );
-    resetHistory();
+    const column = pixelIndex((event.clientX - rect.left) / rect.width, canvas.width);
+    const row = pixelIndex((event.clientY - rect.top) / rect.height, canvas.height);
+    setProbe(column, row);
   }),
 );
 const timer = window.setInterval(() => {
