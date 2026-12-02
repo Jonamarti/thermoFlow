@@ -241,10 +241,7 @@ test("invalid inputs, leaks, nonconvergence and work exhaustion fail without mut
     () => projectSealedVelocity(grid, u, dt, rho, { maxIterations: 1 }),
     /did not converge/,
   );
-  assert.throws(
-    () => projectSealedVelocity(grid, u, dt, rho, { maxFaceVisits: 1 }),
-    /budget/,
-  );
+  assert.throws(() => projectSealedVelocity(grid, u, dt, rho, { maxFaceVisits: 1 }), /budget/);
   assert.deepEqual(u, original);
   const leak = op.zeroFaceField();
   leak.x[0] = 0.01;

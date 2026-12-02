@@ -141,10 +141,12 @@ export function projectSealedVelocity(
     let direction = new Float64Array(residual);
     let rr = dot(residual, residual);
     for (;;) {
-      if (iterations >= maxIterations) throw new RangeError("Pressure projection did not converge.");
+      if (iterations >= maxIterations)
+        throw new RangeError("Pressure projection did not converge.");
       const ad = apply(direction);
       const denominator = dot(direction, ad);
-      if (denominator <= 0 || rr <= 0) throw new RangeError("Pressure conjugate gradient breakdown.");
+      if (denominator <= 0 || rr <= 0)
+        throw new RangeError("Pressure conjugate gradient breakdown.");
       const alpha = finite(rr / denominator);
       if (alpha <= 0) throw new RangeError("Unrepresentable pressure iteration.");
       for (let i = 0; i < q.length; i++) {
