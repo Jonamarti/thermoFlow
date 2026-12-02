@@ -246,8 +246,7 @@ export function createSealedMomentumAdvection(
       if (
         after.energy - before.energy >
           (maxVolumeDefect + ENERGY_RELATIVE_TOLERANCE) * before.energy ||
-        after.maximum - before.maximum >
-          (maxVolumeDefect + 64 * Number.EPSILON) * before.maximum
+        after.maximum - before.maximum > (maxVolumeDefect + 64 * Number.EPSILON) * before.maximum
       ) {
         throw new RangeError("Momentum advection exceeded energy or component bound.");
       }

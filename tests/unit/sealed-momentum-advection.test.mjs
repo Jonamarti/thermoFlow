@@ -69,7 +69,10 @@ function vortex(grid) {
   const u = createSealedMacOperators(grid).zeroFaceField();
   for (const axis of ["x", "y"]) {
     for (let l = 0; l < u[axis].length; l++) {
-      const { coordinates: [i, j], boundary } = grid.faceInfo(axis, l);
+      const {
+        coordinates: [i, j],
+        boundary,
+      } = grid.faceInfo(axis, l);
       if (boundary === "sealed") continue;
       u[axis][l] =
         axis === "x" ? (psi(i, j + 1) - psi(i, j)) / dy : -(psi(i + 1, j) - psi(i, j)) / dx;
