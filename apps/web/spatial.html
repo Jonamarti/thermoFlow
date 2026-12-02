@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#142633">
+  <title>ThermoFlow · Laboratorio espacial</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="./">Thermo<span>Flow</span></a><span class="tag">Laboratorio 02 · Difusión CPU Float64</span></header>
+  <main>
+    <div class="intro">
+      <p class="eyebrow">02 / DIAGNÓSTICO ESPACIAL</p>
+      <h1>Temperatura dentro de la habitación</h1>
+      <p>Recinto de 4 × 3 × 2,6 m, 3.900 celdas, sin flujo de aire ni intercambio térmico exterior. Campos calculados por el solver de difusión sellada, no una animación de ejemplo. <a href="./">Volver al modelo analítico 0D</a>.</p>
+    </div>
+    <div class="layout">
+      <section class="card spatial-view" aria-label="Corte térmico">
+        <p class="eyebrow">CAMPO DE TEMPERATURA</p>
+        <div class="spatial-selectors">
+          <div><label for="slice-plane">Plano de corte</label><select id="slice-plane"><option value="xz">XZ · altura</option><option value="xy">XY · planta</option><option value="yz">YZ · lateral</option></select></div>
+          <div><label for="slice-scale">Escala de color</label><select id="slice-scale"><option value="fixed">Fija · 10 a 30 °C</option><option value="auto">Automática · campo completo</option></select></div>
+        </div>
+        <label for="slice-layer">Posición del corte <output id="slice-position"></output></label>
+        <input id="slice-layer" type="range" min="0" max="14" step="1" value="7">
+        <div class="raster-frame">
+          <div class="raster-wrap" id="raster-wrap">
+            <canvas id="thermal-canvas" role="img" aria-label="Mapa de temperatura calculada"></canvas>
+            <div id="probe-marker" aria-hidden="true"></div>
+          </div>
+        </div>
+        <p id="slice-orientation" class="cutaway"></p>
+        <div class="legend-bar" aria-hidden="true"></div>
+        <div class="legend-labels"><span id="scale-low"></span><span id="scale-high"></span></div>
+        <p class="cutaway">Cada píxel representa una celda. Pulsa una celda o usa los controles de sonda para leer su temperatura. La escala sólo cambia los colores.</p>
+      </section>
+      <section class="controls card" aria-label="Controles del laboratorio espacial">
+        <p class="eyebrow">EXPERIMENTO CPU</p>
+        <label for="lab-case">Estado inicial (cambiar reinicia)</label>
+        <select id="lab-case"><option value="x">Contraste lateral · X</option><option value="z">Contraste vertical · Z</option><option value="uniform">Uniforme · 20 °C</option></select>
+        <p class="cutaway">Modos cosenoidales iniciales de media 20 °C y amplitud 10 K; no son paredes calientes o frías. Conductividad sintética 8,616 W/(m·K), no calibrada para aire real. Exterior prescrito 5 °C, adiabático.</p>
+        <div class="clock"><span>Tiempo físico</span><strong id="lab-clock" data-seconds="0">0 / 300 s</strong></div>
+        <div class="inline actions"><button id="lab-run" type="button">Iniciar</button><button id="lab-step" type="button" class="secondary">+5 s</button></div>
+        <button id="lab-reset" type="button" class="secondary">Reiniciar experimento</button>
+        <p class="cutaway">Avances de 5 s físicos; el ritmo de pantalla no determina el paso del solver. La ejecución se detiene a los 300 s.</p>
+        <div class="readouts">
+          <div class="readout"><span>Máxima</span><strong id="lab-max"></strong></div>
+          <div class="readout cold"><span>Mínima</span><strong id="lab-min"></strong></div>
+        </div>
+        <dl><div><dt>Media</dt><dd id="lab-mean"></dd></div><div><dt>Subpasos</dt><dd id="lab-substeps"></dd></div><div><dt>Error de energía</dt><dd id="lab-energy"></dd></div><div><dt>Último dt</dt><dd id="lab-dt"></dd></div></dl>
+        <p id="lab-error" role="alert" hidden></p>
+        <p class="cutaway">Velocidad, presión y fronteras térmicas configurables: no disponibles en este modelo.</p>
+      </section>
+    </div>
+    <section class="card diagnostics" aria-label="Sonda virtual">
+      <div>
+        <p class="eyebrow">SONDA VIRTUAL</p>
+        <h2>Lectura de una celda</h2>
+        <div class="spatial-selectors">
+          <div><label for="probe-column">Columna (desde izquierda)</label><input id="probe-column" type="number" min="1" step="1" value="1"></div>
+          <div><label for="probe-row">Fila (desde arriba)</label><input id="probe-row" type="number" min="1" step="1" value="1"></div>
+        </div>
+        <p id="probe-coordinate"></p>
+        <h2 id="probe-temperature"></h2>
+        <p class="cutaway">Al mover la sonda o el corte, comienza una nueva serie desde el instante físico actual.</p>
+      </div>
+      <div>
+        <p class="eyebrow">HISTORIAL DE SONDA · °C / s</p>
+        <svg id="probe-chart" viewBox="0 0 320 132" role="img" aria-label="Historial de temperatura de la sonda, escala fija">
+          <path d="M37 10 V108 H307 M37 59 H307 M37 10 H307" stroke="#a9bac5" stroke-width="1" fill="none"/>
+          <text x="32" y="14" text-anchor="end" font-size="10">30</text><text x="32" y="63" text-anchor="end" font-size="10">20</text><text x="32" y="108" text-anchor="end" font-size="10">10</text>
+          <text x="37" y="123" font-size="10">0</text><text x="307" y="123" text-anchor="end" font-size="10">300 s</text>
+          <polyline id="probe-line" fill="none" stroke="#205f83" stroke-width="2"></polyline><circle id="probe-point" r="3" fill="#205f83"/>
+        </svg>
+        <p id="probe-history"></p>
+      </div>
+    </section>
+    <footer><span>ThermoFlow · CPU Float64 · <span id="lab-version">Versión sin verificar</span></span><a href="https://github.com/Jonamarti/thermoFlow/issues/30">Desarrollo del visor ↗</a></footer>
+  </main>
+  <script type="module" src="./apps/web/src/spatial.js"></script>
+</body>
+</html>
