@@ -85,13 +85,7 @@ function checkedPlane(): SlicePlane {
 }
 
 function selectedCell() {
-  return sliceCell(
-    simulation.grid,
-    plane,
-    layerInput.valueAsNumber,
-    probeColumn,
-    probeRow,
-  );
+  return sliceCell(simulation.grid, plane, layerInput.valueAsNumber, probeColumn, probeRow);
 }
 
 function selectedTemperature(): number {
