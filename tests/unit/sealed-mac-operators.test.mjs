@@ -150,7 +150,12 @@ test("independent Neumann cosine eigenmode verifies second-order spatial converg
     const actual = op.negativeLaplacian(mode);
     const discreteLambda = 4 * n ** 2 * Math.sin(Math.PI / (2 * n)) ** 2;
     actual.forEach((v, i) => near(v, discreteLambda * mode[i]));
-    errors.push(rms(actual, mode.map((v) => Math.PI ** 2 * v)));
+    errors.push(
+      rms(
+        actual,
+        mode.map((v) => Math.PI ** 2 * v),
+      ),
+    );
   }
   const ratios = [errors[0] / errors[1], errors[1] / errors[2]];
   t.diagnostic(JSON.stringify({ kind: "mac-laplacian", n: [8, 16, 32], errors, ratios }));
