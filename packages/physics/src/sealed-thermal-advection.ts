@@ -101,10 +101,7 @@ export function createSealedThermalAdvection(
     }
   }
   const maxOutgoingRatePerS = maximumAbs(outgoing);
-  if (
-    maxDivergencePerS >
-    DIVERGENCE_ABSOLUTE_PER_S + DIVERGENCE_RELATIVE * maxOutgoingRatePerS
-  ) {
+  if (maxDivergencePerS > DIVERGENCE_ABSOLUTE_PER_S + DIVERGENCE_RELATIVE * maxOutgoingRatePerS) {
     throw new RangeError("Advection requires a near-solenoidal sealed velocity.");
   }
   const maxCflStepS = boundedStep(maxOutgoingRatePerS, 1);
