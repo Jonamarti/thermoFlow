@@ -5,6 +5,8 @@ import { createSealedMacGrid } from "../../dist/packages/mesh/src/index.js";
 import {
   createSealedMacOperators,
   createSealedMomentumAdvection,
+  createSealedThermalAdvection,
+  projectSealedVelocity,
 } from "../../dist/packages/physics/src/index.js";
 
 const axes = ["x", "y", "z"];
@@ -241,4 +243,53 @@ test("operator captures the carrier, returns independent fields and replays dete
   assert.deepEqual(op.step(w, 0.1), expected);
   assert.deepEqual(w, loop(grid));
   assert.ok(Object.isFrozen(result.diagnostics.constraintExchangeKgMps));
+});
+
+test("pressure correction of a cancelling gradient meets both transport contracts after refinement", (t) => {
+  const grid = box(4, 3, 2.6, 0.7);
+  const mac = createSealedMacOperators(grid);
+  const dt = 0.1;
+  for (const scale of [0.1, 1, 10, 100]) {
+    const q = Float64Array.from(
+      { length: grid.cellCount },
+      (_, i) => (scale * (((i * 19 + 3) % 37) - 18)) / 18,
+    );
+    const predictor = mac.gradient(q);
+    const first = projectSealedVelocity(grid, predictor, dt, rho);
+    // A pressure solve can pass its relative tolerance yet fail the
+    // consumer's absolute bound when nearly all velocity cancels.
+    const refinement =
+      first.diagnostics.finalMaxDivergencePerS > 1e-10
+        ? projectSealedVelocity(grid, first.velocity, dt, rho)
+        : null;
+    const final = refinement ?? first;
+    const thermal = createSealedThermalAdvection(grid, final.velocity);
+    const momentum = createSealedMomentumAdvection(grid, final.velocity, rho);
+    assert.ok(final.diagnostics.finalMaxDivergencePerS <= 1e-10);
+    assert.ok(thermal.maxAllowedStepS >= dt && momentum.maxAllowedStepS >= dt);
+    wallsAreZero(grid, final.velocity);
+    const potential = first.correctionPotentialM2S.map(
+      (value, i) => value + (refinement?.correctionPotentialM2S[i] ?? 0),
+    );
+    const gradient = mac.gradient(potential);
+    for (const axis of axes) {
+      final.velocity[axis].forEach((value, i) => {
+        near(value, predictor[axis][i] - gradient[axis][i]);
+        near(value, 0);
+      });
+    }
+    const temperature = new Float64Array(grid.cellCount).fill(293.15);
+    const transported = thermal.step(temperature, dt);
+    assert.ok(Math.abs(transported.diagnostics.relativeEnergyError) <= 1e-12);
+    momentum.step(final.velocity, dt);
+    t.diagnostic(
+      JSON.stringify({
+        kind: "pressure-transport-compatibility",
+        scale,
+        firstDivergencePerS: first.diagnostics.finalMaxDivergencePerS,
+        finalDivergencePerS: final.diagnostics.finalMaxDivergencePerS,
+        refinementIterations: refinement?.diagnostics.iterations ?? 0,
+      }),
+    );
+  }
 });
