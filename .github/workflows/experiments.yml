@@ -1,23 +1,32 @@
 name: CPU experiments
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/experiments.yml'
+      - 'scripts/experiment*.mjs'
+      - 'tests/unit/experiment*.test.mjs'
   workflow_dispatch:
     inputs:
       hours:
         description: Simulated hours (1–168)
         default: '24'
         type: string
+        required: true
       step_seconds:
         description: Physical step in seconds (integer divisor of 3600)
         default: '60'
         type: string
+        required: true
       initial_c:
         description: Initial indoor temperature (-30 to 50 Celsius)
         default: '20'
         type: string
+        required: true
       exterior_c:
         description: Comma-separated outdoor temperatures (1–16 distinct)
         default: '-30,0,5,20,50'
         type: string
+        required: true
 permissions:
   contents: read
 concurrency:
@@ -40,6 +49,13 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - name: Set bounded PR smoke configuration
+        if: github.event_name == 'pull_request'
+        run: |
+          echo 'EXPERIMENT_HOURS=2' >> "$GITHUB_ENV"
+          echo 'EXPERIMENT_STEP_S=60' >> "$GITHUB_ENV"
+          echo 'EXPERIMENT_INITIAL_C=22.5' >> "$GITHUB_ENV"
+          echo 'EXPERIMENT_EXTERIORS_C=-5.5,35' >> "$GITHUB_ENV"
       - run: npm ci
       - run: npm run check
       - run: npm run experiment
