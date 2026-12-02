@@ -24,7 +24,9 @@ test("custom CPU experiment exports consistent JSON and CSV", async () => {
       timeout: 10000,
     });
     assert.equal(run.status, 0, run.stderr);
-    const report = JSON.parse(await readFile(join(cwd, "artifacts/sealed-experiment.json"), "utf8"));
+    const report = JSON.parse(
+      await readFile(join(cwd, "artifacts/sealed-experiment.json"), "utf8"),
+    );
     assert.deepEqual(report.config, {
       hours: 2,
       stepS: 60,
