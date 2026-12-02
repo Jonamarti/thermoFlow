@@ -13,7 +13,12 @@ const report = {
   ...result,
   sha,
   node: process.version,
-  host: { platform: platform(), arch: arch(), release: release(), cpu: cpus()[0]?.model ?? "unknown" },
+  host: {
+    platform: platform(),
+    arch: arch(),
+    release: release(),
+    cpu: cpus()[0]?.model ?? "unknown",
+  },
   wallSeconds,
 };
 const rows = result.cases.flatMap((c) => c.rows);
@@ -22,6 +27,9 @@ await mkdir("artifacts", { recursive: true });
 await writeFile("artifacts/convection-experiment.json", JSON.stringify(report, null, 2) + "\n");
 await writeFile(
   "artifacts/convection-experiment.csv",
-  columns.join(",") + "\n" + rows.map((r) => columns.map((key) => r[key]).join(",")).join("\n") + "\n",
+  columns.join(",") +
+    "\n" +
+    rows.map((r) => columns.map((key) => r[key]).join(",")).join("\n") +
+    "\n",
 );
 console.log(JSON.stringify({ metrics: result.metrics, wallSeconds }));

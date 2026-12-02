@@ -106,7 +106,12 @@ function initialField(plan: Plan): Float64Array {
   const angle = Math.PI / (2 * n);
   const amplitude = plan.amplitudeK * (Math.sin(angle) / angle);
   return Float64Array.from({ length: nx * ny * nz }, (_, i) => {
-    const coordinate = plan.axis === 0 ? i % nx : plan.axis === 1 ? Math.floor(i / nx) % ny : Math.floor(i / (nx * ny));
+    const coordinate =
+      plan.axis === 0
+        ? i % nx
+        : plan.axis === 1
+          ? Math.floor(i / nx) % ny
+          : Math.floor(i / (nx * ny));
     return plan.meanK + amplitude * Math.cos((Math.PI * (coordinate + 0.5)) / n);
   });
 }
@@ -228,7 +233,11 @@ function runCase(plan: Plan) {
     initialField(plan),
   );
   const grid = simulation.grid;
-  requireCase(grid.shape.every((n, i) => n === plan.shape[i]), plan, "Unexpected grid shape.");
+  requireCase(
+    grid.shape.every((n, i) => n === plan.shape[i]),
+    plan,
+    "Unexpected grid shape.",
+  );
   const rows = [];
   let snapshot = simulation.snapshot();
   for (let i = 0; i <= plan.steps; i++) {
@@ -238,7 +247,11 @@ function runCase(plan: Plan) {
   }
   if (!plan.rest) {
     const last = rows.at(-1)!;
-    requireCase(last.warmRiseMps > 0 && last.coldDescentMps < 0, plan, "Missing buoyant circulation.");
+    requireCase(
+      last.warmRiseMps > 0 && last.coldDescentMps < 0,
+      plan,
+      "Missing buoyant circulation.",
+    );
   }
   return { plan, grid, snapshot, rows };
 }
@@ -263,11 +276,15 @@ function initialAccelerationError(c: Case): number {
       let exact = 0;
       if (axis === "x") {
         exact =
-          (force * Math.sin(Math.PI * x) * Math.sinh(Math.PI * (z - 0.5)) *
-            (Math.sinh(angleZ) / angleZ)) / denominator;
+          (force *
+            Math.sin(Math.PI * x) *
+            Math.sinh(Math.PI * (z - 0.5)) *
+            (Math.sinh(angleZ) / angleZ)) /
+          denominator;
       } else if (axis === "z") {
         exact =
-          force * Math.cos(Math.PI * x) *
+          force *
+          Math.cos(Math.PI * x) *
           (1 - Math.cosh(Math.PI * (z - 0.5)) / denominator) *
           (Math.sin(angleX) / angleX);
       }
@@ -290,7 +307,11 @@ function restrict(c: Case, target: Grid): Observation {
     for (let z = 0; z < factor[2]; z++) {
       for (let y = 0; y < factor[1]; y++) {
         for (let x = 0; x < factor[0]; x++) {
-          const index = fine.cellIndex(p[0] * factor[0] + x, p[1] * factor[1] + y, p[2] * factor[2] + z);
+          const index = fine.cellIndex(
+            p[0] * factor[0] + x,
+            p[1] * factor[1] + y,
+            p[2] * factor[2] + z,
+          );
           sum += c.snapshot.temperatureK[index]!;
         }
       }
@@ -312,7 +333,11 @@ function restrict(c: Case, target: Grid): Observation {
       let sum = 0;
       for (let j = 0; j < factor[a]; j++) {
         for (let k = 0; k < factor[b]; k++) {
-          const q: [number, number, number] = [p[0] * factor[0], p[1] * factor[1], p[2] * factor[2]];
+          const q: [number, number, number] = [
+            p[0] * factor[0],
+            p[1] * factor[1],
+            p[2] * factor[2],
+          ];
           q[a] += j;
           q[b] += k;
           sum += c.snapshot.velocity[axis][fine.faceIndex(axis, ...q)]!;
@@ -360,18 +385,28 @@ export function runConvectionBenchmark() {
   const accelerationRatios = checkedRatios(accelerationErrors, 3.5, 4.5, "Initial projection");
   const temporal = cases.filter((c) => c.plan.id.startsWith("transient-time-"));
   const steps = temporal.map((c) => c.plan.steps);
-  const temporalDifferences = temporal.slice(1).map((c, i) => difference(temporal[i]!.snapshot, c.snapshot));
+  const temporalDifferences = temporal
+    .slice(1)
+    .map((c, i) => difference(temporal[i]!.snapshot, c.snapshot));
   const temperatureRatios = checkedRatios(
-    temporalDifferences.map((d) => d.temperatureRmsK), 1.8, 2.2, "Transient temperature time",
+    temporalDifferences.map((d) => d.temperatureRmsK),
+    1.8,
+    2.2,
+    "Transient temperature time",
   );
   const velocityRatios = checkedRatios(
-    temporalDifferences.map((d) => d.velocityRmsMps), 1.8, 2.2, "Transient velocity time",
+    temporalDifferences.map((d) => d.velocityRmsMps),
+    1.8,
+    2.2,
+    "Transient velocity time",
   );
   const spatial = cases.filter((c) => c.plan.id.startsWith("transient-space-"));
   const observations = spatial.map((c) => restrict(c, spatial[0]!.grid));
   const spatialDifferences = observations.slice(1).map((c, i) => difference(observations[i]!, c));
-  const spatialTemperatureRatio = spatialDifferences[0]!.temperatureRmsK / spatialDifferences[1]!.temperatureRmsK;
-  const spatialVelocityRatio = spatialDifferences[0]!.velocityRmsMps / spatialDifferences[1]!.velocityRmsMps;
+  const spatialTemperatureRatio =
+    spatialDifferences[0]!.temperatureRmsK / spatialDifferences[1]!.temperatureRmsK;
+  const spatialVelocityRatio =
+    spatialDifferences[0]!.velocityRmsMps / spatialDifferences[1]!.velocityRmsMps;
   if (![spatialTemperatureRatio, spatialVelocityRatio].every(Number.isFinite)) {
     throw new Error("Invalid spatial diagnostic.");
   }
@@ -386,7 +421,11 @@ export function runConvectionBenchmark() {
       maxDivergencePerS: Math.max(...rows.map((r) => r.maxDivergencePerS)),
       maxDualDivergencePerS: Math.max(...rows.map((r) => r.maxDualDivergencePerS)),
       maxCourant: Math.max(...rows.map((r) => r.maxCourant)),
-      initialProjection: { cellsPerAxis: [4, 8, 16], accelerationErrorsMps2: accelerationErrors, accelerationRatios },
+      initialProjection: {
+        cellsPerAxis: [4, 8, 16],
+        accelerationErrorsMps2: accelerationErrors,
+        accelerationRatios,
+      },
       temporal: { steps, differences: temporalDifferences, temperatureRatios, velocityRatios },
       spatialTransient: {
         cellsPerAxis: [4, 8, 16],
