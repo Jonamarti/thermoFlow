@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": [
+      "ES2022"
+    ],
+    "types": [],
+    "allowJs": false,
+    "noEmit": true
+  },
+  "include": [
+    "packages/domain/src/**/*.ts",
+    "packages/mesh/src/**/*.ts",
+    "packages/physics/src/**/*.ts",
+    "packages/simulation/src/**/*.ts",
+    "packages/templates/src/**/*.ts"
+  ]
+}
