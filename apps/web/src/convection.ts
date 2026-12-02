@@ -1,0 +1,287 @@
+import { toCelsius } from "../../../packages/domain/src/index.js";
+import { createSealedConvectionCosineCase } from "../../../packages/simulation/src/index.js";
+import { getTemplate } from "../../../packages/templates/src/index.js";
+import { arrowDelta, cellVelocity, flowSlice, maxDisplaySpeed } from "./flow-slice.js";
+import { sliceAxes, sliceCell, temperatureColor, type SlicePlane } from "./thermal-slice.js";
+
+function element<T extends HTMLElement>(id: string, type: { new (): T }): T {
+  const found = document.getElementById(id);
+  if (!(found instanceof type)) throw new Error("Missing element: " + id);
+  return found;
+}
+
+function text(id: string, value: string): void {
+  element(id, HTMLElement).textContent = value;
+}
+
+const template = getTemplate("sealed-room-v1");
+const durationS = 10;
+const stepS = 0.25;
+const scenario = {
+  ...template.scenario,
+  mesh: { cellSizeM: 0.7 },
+  time: { durationS, maxStepS: 0.0625 },
+};
+const initial = element("flow-case", HTMLSelectElement);
+const planeInput = element("flow-plane", HTMLSelectElement);
+const layerInput = element("flow-layer", HTMLInputElement);
+const mode = element("flow-mode", HTMLSelectElement);
+const scale = element("flow-scale", HTMLSelectElement);
+const arrows = element("flow-overlay", HTMLInputElement);
+const canvas = element("flow-canvas", HTMLCanvasElement);
+const raster = element("flow-raster", HTMLElement);
+const marker = element("probe-marker", HTMLElement);
+const clock = element("flow-clock", HTMLElement);
+const run = element("flow-run", HTMLButtonElement);
+const step = element("flow-step", HTMLButtonElement);
+const error = element("flow-error", HTMLElement);
+const svg = document.getElementById("flow-arrows");
+const path = document.getElementById("flow-arrow-path");
+if (!svg || !path) throw new Error("Missing vector overlay.");
+const overlay = svg;
+const arrowPath = path;
+const axisLabels = ["X", "Y", "Z"] as const;
+const number = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 4 });
+let simulation = newCase();
+let state = simulation.snapshot();
+let plane: SlicePlane = "xz";
+let column = 0;
+let row = 0;
+let running = false;
+
+function newCase() {
+  const value = initial.value;
+  if (value !== "lateral" && value !== "stable" && value !== "uniform" && value !== "no-gravity") {
+    throw new RangeError("Caso no admitido.");
+  }
+  return createSealedConvectionCosineCase(
+    template.building,
+    scenario,
+    {
+      conductivityWmK: 8.616,
+      viscosityM2S: 0.01,
+      referenceTemperatureK: 293.15,
+      thermalExpansionPerK: 1 / 293.15,
+      gravityMps2: value === "no-gravity" ? 0 : 9.81,
+    },
+    value === "stable" ? "z" : "x",
+    value === "uniform" ? 0 : value === "stable" ? -5 : 5,
+  );
+}
+
+function configurePlane(): void {
+  const value = planeInput.value;
+  if (value !== "xy" && value !== "xz" && value !== "yz") throw new RangeError("Plano inválido.");
+  plane = value;
+  const a = sliceAxes(plane);
+  const shape = simulation.grid.shape;
+  layerInput.max = String(shape[a.normal] - 1);
+  layerInput.value = String(Math.floor(shape[a.normal] / 2));
+  column = Math.floor(shape[a.horizontal] / 2);
+  row = Math.floor(shape[a.vertical] / 2);
+}
+
+function speedColor(value: number, high: number): readonly [number, number, number] {
+  const f = Math.max(0, Math.min(1, value / high));
+  return [Math.round(239 - 216 * f), Math.round(246 - 153 * f), Math.round(246 - 118 * f)];
+}
+
+function drawField(maximum: number): void {
+  const grid = simulation.grid;
+  const a = sliceAxes(plane);
+  const layer = layerInput.valueAsNumber;
+  const columns = grid.shape[a.horizontal];
+  const rows = grid.shape[a.vertical];
+  const width = grid.lengthsM[a.horizontal];
+  const height = grid.lengthsM[a.vertical];
+  const samples = flowSlice(grid, state.velocity, plane, layer);
+  const automatic = scale.value === "auto";
+  const speedHigh = automatic ? Math.max(maximum, 0.001) : 0.5;
+  const pressure = state.pressurePa;
+  const pressureOption = mode.querySelector<HTMLOptionElement>('option[value="pressure"]');
+  if (!pressureOption) throw new Error("Missing pressure mode.");
+  pressureOption.disabled = pressure === null;
+  if (pressure === null && mode.value === "pressure") mode.value = "temperature";
+  let low = automatic ? state.minTemperatureK : 288.15;
+  let high = automatic ? state.maxTemperatureK : 298.15;
+  let unit = "°C";
+  let pressureMax = 0;
+  if (pressure) {
+    for (const value of pressure) pressureMax = Math.max(pressureMax, Math.abs(value));
+  }
+  if (mode.value === "speed") {
+    low = 0;
+    high = speedHigh;
+    unit = "m/s";
+  } else if (mode.value === "pressure") {
+    high = automatic ? Math.max(pressureMax, 0.001) : 0.5;
+    low = -high;
+    unit = "Pa";
+  } else if (low === high) {
+    low -= 0.5;
+    high += 0.5;
+  }
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("No hay contexto 2D.");
+  canvas.width = columns;
+  canvas.height = rows;
+  raster.style.aspectRatio = width + " / " + height;
+  const image = context.createImageData(columns, rows);
+  const segments: string[] = [];
+  const maxLength = 0.85 * Math.min(grid.spacingM[a.horizontal], grid.spacingM[a.vertical]);
+  for (const [i, sample] of samples.entries()) {
+    const value =
+      mode.value === "pressure" ? pressure![sample.index]! : state.temperatureK[sample.index]!;
+    const color =
+      mode.value === "speed"
+        ? speedColor(sample.speedMps, high)
+        : temperatureColor(value, low, high);
+    image.data.set([...color, 255], i * 4);
+    if (!arrows.checked) continue;
+    const delta = arrowDelta(sample.velocity, plane, speedHigh, maxLength);
+    if (!delta) continue;
+    const [dx, dy] = delta;
+    const x = sample.xM - dx / 2;
+    const y = sample.yM - dy / 2;
+    const ex = x + dx;
+    const ey = y + dy;
+    const shaft = "M" + x + " " + y + "L" + ex + " " + ey;
+    const leftX = ex - dx * 0.3 - dy * 0.2;
+    const leftY = ey - dy * 0.3 + dx * 0.2;
+    const rightX = ex - dx * 0.3 + dy * 0.2;
+    const rightY = ey - dy * 0.3 - dx * 0.2;
+    const head = "M" + leftX + " " + leftY + "L" + ex + " " + ey + "L" + rightX + " " + rightY;
+    segments.push(shaft + head);
+  }
+  context.putImageData(image, 0, 0);
+  overlay.setAttribute("viewBox", "0 0 " + width + " " + height);
+  arrowPath.setAttribute("d", segments.join(" "));
+  overlay.setAttribute("data-arrows", String(segments.length));
+  const label = (v: number) => number.format(unit === "°C" ? toCelsius(v) : v) + " " + unit;
+  text("flow-low", label(low));
+  text("flow-high", label(high));
+  element("flow-legend", HTMLElement).dataset.mode = mode.value;
+  text("flow-vector-scale", "Flechas: escala " + number.format(speedHigh) + " m/s");
+  const position = grid.originM[a.normal] + (layer + 0.5) * grid.spacingM[a.normal];
+  text("flow-position", axisLabels[a.normal] + " = " + number.format(position) + " m");
+  text("flow-orientation", axisLabels[a.horizontal] + " → " + axisLabels[a.vertical] + " ↑");
+  marker.style.left = (100 * (column + 0.5)) / columns + "%";
+  marker.style.top = (100 * (row + 0.5)) / rows + "%";
+}
+
+function drawProbe(): void {
+  const grid = simulation.grid;
+  const cell = sliceCell(grid, plane, layerInput.valueAsNumber, column, row);
+  const index = grid.cellIndex(...cell);
+  const velocity = cellVelocity(grid, state.velocity, cell);
+  const temperature = number.format(toCelsius(state.temperatureK[index]!)) + " °C";
+  const speed = number.format(Math.hypot(...velocity)) + " m/s";
+  text("flow-probe", temperature + " · " + speed);
+  const location = grid.cellCenterM(index);
+  text(
+    "flow-probe-coordinate",
+    location.map((m, i) => axisLabels[i] + " " + number.format(m) + " m").join(" · "),
+  );
+  text(
+    "flow-components",
+    velocity.map((v, i) => axisLabels[i] + " " + number.format(v) + " m/s").join(" · "),
+  );
+  const pressure = state.pressurePa;
+  text(
+    "flow-probe-pressure",
+    pressure ? number.format(pressure[index]!) + " Pa" : "Presión no calculada todavía",
+  );
+}
+
+function draw(): void {
+  const maximum = maxDisplaySpeed(simulation.grid, state.velocity);
+  drawField(maximum);
+  drawProbe();
+  const complete = state.elapsedS === durationS;
+  clock.dataset.seconds = String(state.elapsedS);
+  clock.textContent = number.format(state.elapsedS) + " / " + durationS + " s";
+  run.textContent = running ? "Pausar" : "Iniciar";
+  run.disabled = complete;
+  step.disabled = running || complete;
+  const speed = element("flow-max", HTMLElement);
+  speed.dataset.mps = String(maximum);
+  speed.textContent = number.format(maximum) + " m/s";
+  text("flow-mean", number.format(toCelsius(state.meanTemperatureK)) + " °C");
+  text("flow-energy", state.energyErrorJ.toExponential(2) + " J");
+  const last = state.lastStep;
+  text(
+    "flow-divergence",
+    last ? last.projection.finalMaxDivergencePerS.toExponential(2) + " s⁻¹" : "—",
+  );
+  text("flow-dt", last ? number.format(last.dtS) + " s" : "—");
+  text("flow-steps", String(state.work.accepted));
+}
+
+function handle(operation: () => void): void {
+  try {
+    operation();
+    draw();
+    error.hidden = true;
+  } catch (reason) {
+    running = false;
+    run.textContent = "Iniciar";
+    step.disabled = state.elapsedS === durationS;
+    error.hidden = false;
+    error.textContent = "Último estado válido · " + String(reason);
+  }
+}
+
+function advance(): void {
+  simulation.advanceTo(Math.min(durationS, state.elapsedS + stepS));
+  state = simulation.snapshot();
+  if (state.elapsedS === durationS) running = false;
+}
+
+function reset(): void {
+  simulation = newCase();
+  state = simulation.snapshot();
+  running = false;
+  configurePlane();
+}
+
+initial.addEventListener("change", () => handle(reset));
+element("flow-reset", HTMLButtonElement).addEventListener("click", () => handle(reset));
+step.addEventListener("click", () => handle(advance));
+run.addEventListener("click", () =>
+  handle(() => {
+    running = !running;
+  }),
+);
+planeInput.addEventListener("change", () => handle(configurePlane));
+for (const input of [layerInput, mode, scale, arrows]) {
+  input.addEventListener("input", () => handle(() => {}));
+}
+function pixelIndex(fraction: number, length: number): number {
+  return Math.min(length - 1, Math.max(0, Math.floor(fraction * length)));
+}
+canvas.addEventListener("click", (event) =>
+  handle(() => {
+    const rect = canvas.getBoundingClientRect();
+    column = pixelIndex((event.clientX - rect.left) / rect.width, canvas.width);
+    row = pixelIndex((event.clientY - rect.top) / rect.height, canvas.height);
+  }),
+);
+const timer = window.setInterval(() => {
+  if (running) handle(advance);
+}, 300);
+window.addEventListener("pagehide", (event) => {
+  if (!event.persisted) window.clearInterval(timer);
+});
+configurePlane();
+handle(() => {});
+void fetch("./version.json", { cache: "no-store" })
+  .then((response) => {
+    if (!response.ok) throw new Error("Release marker unavailable.");
+    return response.json();
+  })
+  .then((version: { commit?: unknown }) => {
+    if (typeof version.commit === "string" && /^(local|[0-9a-f]{40})$/.test(version.commit)) {
+      text("flow-version", version.commit);
+    }
+  })
+  .catch(() => {});
