@@ -93,11 +93,13 @@ export function addWork(a: ConvectionWork, b: ConvectionWork): ConvectionWork {
 
 export class AdvanceBudget {
   #work = emptyWork();
+  readonly #limits: Required<ConvectionWorkLimits>;
+  readonly #faces: number;
 
-  constructor(
-    private readonly limits: Required<ConvectionWorkLimits>,
-    private readonly faces: number,
-  ) {}
+  constructor(limits: Required<ConvectionWorkLimits>, faces: number) {
+    this.#limits = limits;
+    this.#faces = faces;
+  }
 
   get work(): ConvectionWork {
     return this.#work;
@@ -107,15 +109,15 @@ export class AdvanceBudget {
     const before = this.#work;
     const maxIterations = Math.min(
       MAX_PRESSURE_ITERATIONS,
-      this.limits.maxPressureIterations - before.pressureIterations,
+      this.#limits.maxPressureIterations - before.pressureIterations,
     );
     const maxFaceVisits = Math.min(
       MAX_PRESSURE_FACE_VISITS,
-      this.limits.maxPressureFaceVisits - before.pressureFaceVisits,
+      this.#limits.maxPressureFaceVisits - before.pressureFaceVisits,
     );
     if (
-      before.attempts >= this.limits.maxAttempts ||
-      before.attemptFaceUpdates + this.faces > this.limits.maxAttemptFaceUpdates ||
+      before.attempts >= this.#limits.maxAttempts ||
+      before.attemptFaceUpdates + this.#faces > this.#limits.maxAttemptFaceUpdates ||
       maxIterations < 1 ||
       maxFaceVisits < 1
     ) {
@@ -124,7 +126,7 @@ export class AdvanceBudget {
     this.#work = Object.freeze({
       ...before,
       attempts: before.attempts + 1,
-      attemptFaceUpdates: before.attemptFaceUpdates + this.faces,
+      attemptFaceUpdates: before.attemptFaceUpdates + this.#faces,
     });
     return { maxIterations, maxFaceVisits };
   }

@@ -67,7 +67,7 @@ function chooseStep(remaining: number, cap: number): number {
 
 /** Bounded, transactional CPU Float64 clock for a closed adiabatic room. */
 export class SealedConvectionSimulation {
-  readonly grid: SealedMacGrid;
+  readonly #grid: SealedMacGrid;
   readonly #stepper: ReturnType<typeof createConvectionStepper>;
   readonly #limits: Required<ConvectionWorkLimits>;
   readonly #durationS: number;
@@ -90,19 +90,27 @@ export class SealedConvectionSimulation {
   ) {
     const building = inspectBuilding(buildingInput).document;
     const scenario = inspectScenario(scenarioInput, building);
-    this.grid = createSealedMacGrid(building, scenario);
+    this.#grid = createSealedMacGrid(building, scenario);
     this.#limits = checkedLimits(limits);
     this.#stepper = createConvectionStepper(this.grid, options);
     this.#durationS = scenario.time.durationS;
     this.#requestedMaxStepS = scenario.time.maxStepS;
     this.#exteriorK = scenario.exteriorTemperatureK;
     const temperature =
-      initialTemperatureK ??
-      new Float64Array(this.grid.cellCount).fill(scenario.roomTemperatures[0]!.temperatureK);
-    const velocity = initialVelocity ?? createSealedMacOperators(this.grid).zeroFaceField();
+      initialTemperatureK === undefined
+        ? new Float64Array(this.grid.cellCount).fill(scenario.roomTemperatures[0]!.temperatureK)
+        : initialTemperatureK;
+    const velocity =
+      initialVelocity === undefined
+        ? createSealedMacOperators(this.grid).zeroFaceField()
+        : initialVelocity;
     this.#initial = this.#stepper.initialize(temperature, velocity);
     this.#state = this.#initial;
     this.#mechanical = initialBalance(this.#initial.kineticEnergyJ);
+  }
+
+  get grid(): SealedMacGrid {
+    return this.#grid;
   }
 
   setExterior(temperatureK: number): void {
