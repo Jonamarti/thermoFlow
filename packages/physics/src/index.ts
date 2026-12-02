@@ -1,11 +1,10 @@
 import { kelvin } from "../../domain/src/index.js";
+import { DRY_AIR_CV_J_KG_K, DRY_AIR_DENSITY_KG_M3 } from "./air-reference.js";
 
 /** Analytical zero-dimensional energy balance, NOT spatial CFD.
  * Rigid sealed adiabatic room; dry air, no sources, no work or mass exchange.
  * U = m cv T; dU/dt = 0, so temperature remains invariant.
  */
-export const DRY_AIR_DENSITY_KG_M3 = 1.2;
-export const DRY_AIR_CV_J_KG_K = 718;
 
 export interface SealedState {
   readonly temperatureK: number;
@@ -28,3 +27,11 @@ export function advanceSealed(state: SealedState, exteriorK: number, seconds: nu
   // Exterior does not enter the balance because every boundary flux is exactly zero.
   return state;
 }
+
+export { DRY_AIR_CV_J_KG_K, DRY_AIR_DENSITY_KG_M3 } from "./air-reference.js";
+export {
+  createSealedDiffusion,
+  type DiffusionDiagnostics,
+  type DiffusionStep,
+  type SealedDiffusion,
+} from "./sealed-diffusion.js";
