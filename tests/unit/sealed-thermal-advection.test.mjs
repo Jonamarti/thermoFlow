@@ -100,7 +100,8 @@ test("closed transport conserves energy and obeys extrema over repeated steps", 
   const op = createSealedThermalAdvection(grid, circulation(grid));
   let field = new Float64Array([270, 300, 290, 320]);
   const initialEnergy = op.step(field, 0).diagnostics.internalEnergyJ;
-  for (let i = 0; i < 50; i++) {
+  // The slowest nonconstant cycle mode decays by sqrt(0.7^2 + 0.3^2) per step.
+  for (let i = 0; i < 100; i++) {
     const result = op.step(field, 0.3);
     field = result.temperatureK;
     assert.ok(result.diagnostics.minTemperatureK >= 270 - 1e-10);
