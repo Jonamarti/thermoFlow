@@ -6,6 +6,8 @@ import {
   createSealedBuoyancy,
   createSealedMacOperators,
   MAX_BOUSSINESQ_DENSITY_ANOMALY,
+  createSealedThermalAdvection,
+  projectSealedVelocity,
 } from "../../dist/packages/physics/src/index.js";
 
 const axes = ["x", "y", "z"];
@@ -226,4 +228,81 @@ test("invalid inputs, out-of-domain anomalies, wall leaks and overflow fail safe
   assert.throws(() => op.step(zero, field, 0), /sealed boundary/);
   assert.equal(zero.z[0], 0.1);
   assert.deepEqual([...field], [305, 305]);
+});
+
+test("buoyancy and pressure recover hydrostatic rest for horizontally uniform temperatures", (t) => {
+  const grid = box(2, 3, 4, 1);
+  const mac = createSealedMacOperators(grid);
+  const op = createSealedBuoyancy(grid, options);
+  const dt = 0.4;
+  for (const [base, slope] of [
+    [305, 0],
+    [298, 1],
+    [302, -1],
+  ]) {
+    const field = Float64Array.from(
+      { length: grid.cellCount },
+      (_, i) => base + slope * grid.cellCenterM(i)[2],
+    );
+    // For linear T(z), the exact antiderivative of rho*g*beta*(T-Tref)
+    // at cell centers has the exact discrete face differences.
+    const expected = Float64Array.from({ length: grid.cellCount }, (_, i) => {
+      const z = grid.cellCenterM(i)[2];
+      return 0.12 * ((base - 300) * z + (slope * z * z) / 2);
+    });
+    const mean = expected.reduce((sum, p) => sum + p, 0) / expected.length;
+    const predictor = op.step(mac.zeroFaceField(), field, dt);
+    assert.ok(predictor.diagnostics.finalKineticEnergyJ > 0);
+    const result = projectSealedVelocity(grid, predictor.velocity, dt, options.densityKgM3);
+    fieldNear(result.velocity, mac.zeroFaceField());
+    result.pressurePa.forEach((value, i) => near(value, expected[i] - mean));
+    checkWalls(grid, result.velocity);
+    assert.ok(result.diagnostics.finalMaxDivergencePerS <= result.diagnostics.tolerancePerS);
+    near(result.diagnostics.finalKineticEnergyJ, 0);
+    t.diagnostic(
+      JSON.stringify({
+        kind: "hydrostatic-rest",
+        baseK: base,
+        slopeKPerM: slope,
+        ...result.diagnostics,
+      }),
+    );
+  }
+});
+
+test("lateral temperature contrast projects to the exact four-cell circulation and transports heat", (t) => {
+  const grid = box(2, 1, 2, 1);
+  const mac = createSealedMacOperators(grid);
+  const field = new Float64Array([295, 305, 295, 305]);
+  const dt = 0.4;
+  const op = createSealedBuoyancy(grid, options);
+  const predictor = op.step(mac.zeroFaceField(), field, dt);
+  const result = projectSealedVelocity(grid, predictor.velocity, dt, options.densityKgM3);
+  // Four active faces form a single divergence-free loop. The Euclidean
+  // projection of (-0.2,+0.2) on the two vertical faces has circulation
+  // amplitude (0.2+0.2)/4=0.1 m/s on all four faces.
+  const expected = mac.zeroFaceField();
+  expected.x[grid.faceIndex("x", 1, 0, 0)] = 0.1;
+  expected.x[grid.faceIndex("x", 1, 0, 1)] = -0.1;
+  expected.z[grid.faceIndex("z", 0, 0, 1)] = -0.1;
+  expected.z[grid.faceIndex("z", 1, 0, 1)] = 0.1;
+  fieldNear(result.velocity, expected);
+  checkWalls(grid, result.velocity);
+  near(result.diagnostics.finalKineticEnergyJ, 0.024);
+  assert.ok(result.diagnostics.finalMaxDivergencePerS <= result.diagnostics.tolerancePerS);
+  const advection = createSealedThermalAdvection(grid, result.velocity);
+  const transported = advection.step(field, dt);
+  // Independent donor-cell reference for this loop, CFL 0.04.
+  transported.temperatureK.forEach((value, i) => near(value, [295, 304.6, 295.4, 305][i]));
+  assert.ok(Math.abs(transported.diagnostics.relativeEnergyError) <= 1e-12);
+  assert.deepEqual([...field], [295, 305, 295, 305]);
+  t.diagnostic(
+    JSON.stringify({
+      kind: "buoyancy-pressure-advection",
+      velocityMps: result.velocity.z[grid.faceIndex("z", 1, 0, 1)],
+      temperatureK: [...transported.temperatureK],
+      projection: result.diagnostics,
+      advection: transported.diagnostics,
+    }),
+  );
 });
