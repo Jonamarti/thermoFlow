@@ -53,3 +53,5 @@ export function roomVolumeM3(room: RoomDimensions): number {
 
 export * from "./building.js";
 export * from "./scenario.js";
+
+export * from "./thermal-boundaries.js";

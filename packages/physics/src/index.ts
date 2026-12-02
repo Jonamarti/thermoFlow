@@ -83,3 +83,11 @@ export {
   type MomentumAdvectionDiagnostics,
   type MomentumAdvectionStep,
 } from "./sealed-momentum-advection.js";
+
+export {
+  createSealedBoundaryDiffusion,
+  type BoundaryDiffusionDiagnostics,
+  type BoundaryDiffusionStep,
+  type SealedBoundaryDiffusion,
+  type SurfacePower,
+} from "./sealed-boundary-diffusion.js";
