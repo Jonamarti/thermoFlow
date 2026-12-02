@@ -1,9 +1,11 @@
-# Architecture v0 — proposed, not implemented
+# Architecture v0 — target design and implementation boundaries
 
 ## Product scope
 Browser-based interactive scientific laboratory. Editor creates and validates buildings; template gallery loads versioned examples and clones them into editable documents; simulation view selects doors/windows/shutters directly, pauses/steps/resumes, changes external conditions, displays temperature/velocity slices, streamlines, probes, per-room statistics and experiment comparisons. First physical scope: dry air, rigid perfectly adiabatic impermeable walls, no furniture thermal mass, prescribed outdoor reservoir. Explicitly label these assumptions. Later add wall conduction and heat capacity, wind, humidity, radiation, HVAC and CO2. No predictive claims until validated.
 
-## Package boundaries (proposed TypeScript workspace, npm lockfile, Vite, Three.js)
+## Package boundaries (TypeScript, npm lockfile, native ES modules, Three.js)
+
+The current toolchain and deferred Vite/workspace/Vitest migration are documented in [ADR-0001](adr/0001-toolchain.md). The sealed analytical 0D laboratory is implemented; the spatial solver and full editor remain target design.
 - packages/domain: versioned BuildingDocument, Scenario, material/element IDs, geometry, SI quantities, validation, migration. Pure.
 - packages/mesh: deterministic voxelization, staggered MAC grid, face apertures, wall masks, connectivity, geometry dirty regions, conservative remapping. Depends on domain.
 - packages/physics: numerical operators, boundary interfaces, CPU Float64 reference, tests; no UI or browser. Depends on domain/mesh contracts. Separate pressure, advection, diffusion, buoyancy, optional scalar transport; explicit dependency graph and operator splitting.
