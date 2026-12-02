@@ -27,7 +27,10 @@ test("versioned diffusion benchmark reproduces the independent operator verifica
   assert.equal(report.cases[0].finalTemperatureK.length, 3900);
   for (const [actual, expected] of [
     [metrics.spatialErrorsK, [0.007564092807856712, 0.00190489830943139, 0.00047709410246649716]],
-    [metrics.temporalErrorsK, [0.0031159745013409684, 0.0015530446959060144, 0.0007752933670906935]],
+    [
+      metrics.temporalErrorsK,
+      [0.0031159745013409684, 0.0015530446959060144, 0.0007752933670906935],
+    ],
   ]) {
     actual.forEach((value, i) => assert.ok(Math.abs(value - expected[i]) < 1e-10));
   }

@@ -31,6 +31,9 @@ await mkdir("artifacts", { recursive: true });
 await writeFile("artifacts/diffusion-experiment.json", JSON.stringify(report, null, 2) + "\n");
 await writeFile(
   "artifacts/diffusion-experiment.csv",
-  columns.join(",") + "\n" + rows.map((r) => columns.map((key) => r[key]).join(",")).join("\n") + "\n",
+  columns.join(",") +
+    "\n" +
+    rows.map((r) => columns.map((key) => r[key]).join(",")).join("\n") +
+    "\n",
 );
 console.log(JSON.stringify({ config: result.config, metrics: result.metrics, wallSeconds }));

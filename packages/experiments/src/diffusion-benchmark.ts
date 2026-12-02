@@ -1,7 +1,10 @@
 import { scenarioBuildingKey, type BuildingDocument } from "../../domain/src/index.js";
 import { SealedDiffusionSimulation, type DiffusionSnapshot } from "../../simulation/src/index.js";
 import { getTemplate } from "../../templates/src/index.js";
-import { parseDiffusionBenchmarkConfig, type DiffusionBenchmarkConfig } from "./diffusion-config.js";
+import {
+  parseDiffusionBenchmarkConfig,
+  type DiffusionBenchmarkConfig,
+} from "./diffusion-config.js";
 
 const REFERENCE_RHO_CV = 861.6; // Independent specified reference: 1.2 * 718 J/(m3 K).
 const ENERGY_TOLERANCE = 1e-12;
@@ -80,9 +83,7 @@ function referenceField(c: DiffusionBenchmarkConfig, p: CasePlan, elapsedS: numb
   const angle = Math.PI / (2 * n);
   const average = Math.sin(angle) / angle;
   const rate =
-    p.reference === "continuous"
-      ? alpha * Math.PI ** 2
-      : 4 * alpha * n ** 2 * Math.sin(angle) ** 2;
+    p.reference === "continuous" ? alpha * Math.PI ** 2 : 4 * alpha * n ** 2 * Math.sin(angle) ** 2;
   const amplitude = c.amplitudeK * average * Math.exp(-rate * elapsedS);
   return Float64Array.from(
     { length: n },
@@ -201,7 +202,9 @@ function runCase(c: DiffusionBenchmarkConfig, p: CasePlan) {
 function ratios(errors: readonly number[], min: number, max: number): number[] {
   const result = errors.slice(1).map((error, i) => errors[i]! / error);
   if (result.some((ratio) => !Number.isFinite(ratio) || ratio < min || ratio > max)) {
-    throw new Error("Diffusion convergence regression: " + JSON.stringify({ errors, ratios: result }));
+    throw new Error(
+      "Diffusion convergence regression: " + JSON.stringify({ errors, ratios: result }),
+    );
   }
   return result;
 }
