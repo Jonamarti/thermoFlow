@@ -165,7 +165,8 @@ export function accumulateBalance(
   const viscosityEnergyChangeJ = old.viscosityEnergyChangeJ + v;
   const buoyancyWorkJ = old.buoyancyWorkJ + b;
   const projectionEnergyChangeJ = old.projectionEnergyChangeJ + p;
-  const absoluteExchangeJ = old.absoluteExchangeJ + Math.abs(m) + Math.abs(v) + Math.abs(b) + Math.abs(p);
+  const absoluteExchangeJ =
+    old.absoluteExchangeJ + Math.abs(m) + Math.abs(v) + Math.abs(b) + Math.abs(p);
   const finalEnergy = step.projection.finalKineticEnergyJ;
   const errorJ =
     finalEnergy -
@@ -186,7 +187,8 @@ export function accumulateBalance(
   if (
     !Object.values(balance).every(Number.isFinite) ||
     Math.abs(errorJ) >
-      BALANCE_RELATIVE_TOLERANCE * Math.max(old.initialKineticEnergyJ, finalEnergy, absoluteExchangeJ)
+      BALANCE_RELATIVE_TOLERANCE *
+        Math.max(old.initialKineticEnergyJ, finalEnergy, absoluteExchangeJ)
   ) {
     throw new RangeError("Convection mechanical energy accounting failed.");
   }

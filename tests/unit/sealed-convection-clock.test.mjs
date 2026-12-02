@@ -107,7 +107,10 @@ test("single coupled step recovers the independent four-cell circulation and tem
   near(result.kineticEnergyJ, 0.024);
   assert.equal(result.energyErrorJ, 0);
   assert.equal(result.pressurePa.length, simulation.grid.cellCount);
-  near(result.pressurePa.reduce((a, b) => a + b, 0), 0);
+  near(
+    result.pressurePa.reduce((a, b) => a + b, 0),
+    0,
+  );
   checkWalls(simulation.grid, result.velocity);
   checkBalances(result);
   t.diagnostic(
@@ -227,7 +230,10 @@ test("a newly accelerated carrier triggers bounded step retry and accounts for r
   assert.equal(result.elapsedS, 0.2);
   assert.ok(result.work.attempts > result.work.accepted);
   assert.ok(result.work.accepted > 1);
-  assert.equal(result.work.attemptFaceUpdates, result.work.attempts * simulation.grid.totalFaceCount);
+  assert.equal(
+    result.work.attemptFaceUpdates,
+    result.work.attempts * simulation.grid.totalFaceCount,
+  );
   assert.ok(result.work.pressureFaceVisits <= CONVECTION_WORK_LIMITS.maxPressureFaceVisits);
   assert.ok(result.work.pressureIterations <= CONVECTION_WORK_LIMITS.maxPressureIterations);
   checkBalances(result);

@@ -70,4 +70,7 @@ export {
   type ConvectionWork,
   type ConvectionMechanicalBalance,
 } from "./convection-budget.js";
-export { type SealedConvectionOptions, type ConvectionStepDiagnostics } from "./sealed-convection-step.js";
+export {
+  type SealedConvectionOptions,
+  type ConvectionStepDiagnostics,
+} from "./sealed-convection-step.js";
