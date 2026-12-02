@@ -7,13 +7,14 @@
     "node": ">=22"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.core.json",
     "build": "node scripts/build.mjs",
     "test": "node --test tests/unit/*.test.mjs",
-    "check": "npm run typecheck && npm run build && npm test",
+    "check": "npm run check:architecture && npm run typecheck && npm run build && npm test",
     "serve": "node scripts/serve.mjs",
     "test:browser": "node --test tests/browser/*.test.mjs",
-    "experiment": "node scripts/experiment.mjs"
+    "experiment": "node scripts/experiment.mjs",
+    "check:architecture": "node scripts/check-boundaries.mjs"
   },
   "dependencies": {
     "three": "0.180.0"
