@@ -21,6 +21,7 @@ export interface ProjectionDiagnostics {
   readonly finalMaxDivergencePerS: number;
   readonly maxTrueResidualPerS: number;
   readonly rhsMeanCorrectionPerS: number;
+  readonly rhsCompatibilityTolerancePerS: number;
   readonly pressureMeanPa: number;
   readonly volumeImbalanceM3S: number;
   readonly initialKineticEnergyJ: number;
@@ -120,7 +121,18 @@ export function projectSealedVelocity(
   const rhs = initialDivergence.map((v) => -v);
   const compatible = new Float64Array(rhs);
   const rhsMean = center(compatible);
-  if (Math.abs(rhsMean) > 64 * Number.EPSILON * initialNorm) {
+  // D accumulates up to six face rates per cell. Cancellation can make ||D u||
+  // tiny even when those rates are large (e.g. a second projection).
+  let maxFaceRatePerS = 0;
+  for (const [normal, axis] of AXES.entries()) {
+    const distance = grid.spacingM[normal]!;
+    for (const speed of predictor[axis]) {
+      maxFaceRatePerS = Math.max(maxFaceRatePerS, Math.abs(finite(speed / distance)));
+    }
+  }
+  const rhsCompatibilityTolerancePerS =
+    64 * Number.EPSILON * Math.max(initialNorm, maxFaceRatePerS);
+  if (Math.abs(rhsMean) > rhsCompatibilityTolerancePerS) {
     throw new RangeError("Incompatible sealed pressure right-hand side.");
   }
 
@@ -202,6 +214,7 @@ export function projectSealedVelocity(
     finalMaxDivergencePerS: finalNorm,
     maxTrueResidualPerS: residualNorm,
     rhsMeanCorrectionPerS: rhsMean,
+    rhsCompatibilityTolerancePerS,
     pressureMeanPa: mean(pressurePa),
     volumeImbalanceM3S: finite(mean(correctedDivergence) * grid.cellCount * grid.cellVolumeM3),
     initialKineticEnergyJ: before,

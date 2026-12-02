@@ -183,6 +183,12 @@ test("nonuniform 3D projection verifies balance, residual, orthogonality and rep
   near(inner, 0, 1e-9);
   const again = projectSealedVelocity(grid, result.velocity, dt, rho);
   fieldNear(again.velocity, result.velocity);
+  checkProjection(op, result.velocity, again);
+  assert.ok(
+    Math.abs(again.diagnostics.rhsMeanCorrectionPerS) <=
+      again.diagnostics.rhsCompatibilityTolerancePerS,
+  );
+  t.diagnostic(JSON.stringify({ kind: "pressure-reprojection", ...again.diagnostics }));
   t.diagnostic(JSON.stringify({ kind: "pressure-nonuniform-3d", ...result.diagnostics }));
 });
 
