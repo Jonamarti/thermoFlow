@@ -30,6 +30,13 @@ export function advanceSealed(state: SealedState, exteriorK: number, seconds: nu
 
 export { DRY_AIR_CV_J_KG_K, DRY_AIR_DENSITY_KG_M3 } from "./air-reference.js";
 export {
+  createSealedThermalAdvection,
+  type AdvectionDiagnostics,
+  type AdvectionStep,
+  type SealedThermalAdvection,
+} from "./sealed-thermal-advection.js";
+
+export {
   createSealedDiffusion,
   type DiffusionDiagnostics,
   type DiffusionStep,
