@@ -10,6 +10,14 @@ Node.js 22, `npm ci`, `npm run check`, `npm run serve`. Abrir http://127.0.0.1:4
 
 En Settings → Pages → Build and deployment → Source, seleccionar GitHub Actions. El workflow Check and publish publica dist únicamente desde main después de validar. Si se configura Pages después de una ejecución fallida, ejecutar el workflow manualmente desde main. URL prevista: https://jonamarti.github.io/thermoFlow/. No se confirma disponibilidad hasta verificar el despliegue. Todos los recursos de ejecución son relativos y se empaquetan localmente (sin CDN). Las capturas y resultados se guardan en Actions. Tras el deploy, el job verify-live comprueba que version.json corresponde al SHA publicado (con reintentos limitados), repite el smoke de Chromium sobre la URL pública y genera published-site-evidence. Si Pages no está habilitado o la fuente no es GitHub Actions, el job deploy falla con diagnóstico explícito; no se intenta eludir la configuración de administrador. Consulta version.json para identificar la versión pública. Una prueba local verde no equivale a un despliegue verificado.
 
+## Experimentos y arquitectura
+
+`npm run check` comprueba también límites de importación entre paquetes y compila el núcleo sin DOM ni tipos de Node. Los contratos de dependencia se prueban mediante AST de TypeScript. Las comprobaciones no sustituyen el lint y el formato pendientes.
+
+En Actions → CPU experiments → Run workflow se pueden configurar horas simuladas (1–168), paso temporal (divisor entero de 3600 s), temperatura interior (-30 a 50 °C) y temperaturas exteriores (1–16 valores distintos). El CLI acepta las variables EXPERIMENT_HOURS, EXPERIMENT_STEP_S, EXPERIMENT_INITIAL_C y EXPERIMENT_EXTERIORS_C. La ejecución por defecto conserva las 125 muestras de la primera versión; los barridos están limitados a 2 millones de avances. Los informes incluyen SHA, configuración, CPU, tiempos y balances. Este experimento analítico no mide rendimiento de CFD espacial.
+
+En el CI de PR, pages-status proporciona un informe de solo lectura de la configuración visible de Pages, los últimos workflows de main y los códigos HTTP de la URL pública y version.json. Una ejecución correcta del diagnóstico no prueba que el despliegue haya funcionado: consultar las conclusiones de deploy y verify-live, y el SHA servido. No se modifican permisos ni configuración del repo.
+
 ## Alcance
 
 Paredes, techo, suelo, puerta y ventana idealmente impermeables y adiabáticos. Cambiar exterior no modifica temperatura interior ni reinicia el reloj; reiniciar aplica el interior inicial. El corte 3D es únicamente visual. Las aberturas dinámicas y el campo espacial se implementarán en fases posteriores.

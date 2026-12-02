@@ -1,0 +1,52 @@
+name: CPU experiments
+on:
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: Simulated hours (1–168)
+        default: '24'
+        type: string
+      step_seconds:
+        description: Physical step in seconds (integer divisor of 3600)
+        default: '60'
+        type: string
+      initial_c:
+        description: Initial indoor temperature (-30 to 50 Celsius)
+        default: '20'
+        type: string
+      exterior_c:
+        description: Comma-separated outdoor temperatures (1–16 distinct)
+        default: '-30,0,5,20,50'
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: thermoflow-experiment-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  experiment:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      EXPERIMENT_HOURS: ${{ inputs.hours }}
+      EXPERIMENT_STEP_S: ${{ inputs.step_seconds }}
+      EXPERIMENT_INITIAL_C: ${{ inputs.initial_c }}
+      EXPERIMENT_EXTERIORS_C: ${{ inputs.exterior_c }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run experiment
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: cpu-experiment-results
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 7
