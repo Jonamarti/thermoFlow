@@ -59,3 +59,10 @@ export {
   type ProjectionDiagnostics,
   type PressureProjection,
 } from "./sealed-pressure-projection.js";
+
+export {
+  createSealedMomentumAdvection,
+  type SealedMomentumAdvection,
+  type MomentumAdvectionDiagnostics,
+  type MomentumAdvectionStep,
+} from "./sealed-momentum-advection.js";
