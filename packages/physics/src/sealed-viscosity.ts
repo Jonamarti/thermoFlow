@@ -127,8 +127,7 @@ export function createSealedViscosity(
             for (let a = 0; a < 3; a++) {
               const low = ijk[a] === 0;
               const high = ijk[a] === shape[a]! - 1;
-              const multiplier =
-                2 + (a !== normal && low ? 1 : 0) + (a !== normal && high ? 1 : 0);
+              const multiplier = 2 + (a !== normal && low ? 1 : 0) + (a !== normal && high ? 1 : 0);
               const rate = rates[a]!;
               row = finite(row + multiplier * rate);
               const weight = finite(dtS * rate);
