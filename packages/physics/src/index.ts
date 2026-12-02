@@ -61,6 +61,16 @@ export {
 } from "./sealed-pressure-projection.js";
 
 export {
+  createSealedBuoyancy,
+  MAX_BOUSSINESQ_DENSITY_ANOMALY,
+  type BuoyancyOptions,
+  type BuoyancySource,
+  type BuoyancyDiagnostics,
+  type BuoyancyStep,
+  type SealedBuoyancy,
+} from "./sealed-buoyancy.js";
+
+export {
   createSealedViscosity,
   type SealedViscosity,
   type ViscosityDiagnostics,
