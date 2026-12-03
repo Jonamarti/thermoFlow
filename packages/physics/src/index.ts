@@ -91,3 +91,8 @@ export {
   type SurfaceValues,
   type ThermalBoundaryDiffusion,
 } from "./thermal-boundary-diffusion.js";
+
+export {
+  diagnoseThermalTransport,
+  type ThermalTransportDiagnostics,
+} from "./thermal-transport-diagnostics.js";

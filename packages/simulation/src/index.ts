@@ -66,6 +66,7 @@ export {
 export {
   SealedConvectionSimulation,
   type ConvectionSnapshot,
+  type ConvectionThermalDiagnostics,
 } from "./sealed-convection-simulation.js";
 export {
   CONVECTION_WORK_LIMITS,

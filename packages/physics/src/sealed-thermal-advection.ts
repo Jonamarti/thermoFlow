@@ -34,6 +34,8 @@ export interface SealedThermalAdvection {
   readonly maxDivergencePerS: number;
   readonly maxCflStepS: number;
   readonly maxAllowedStepS: number;
+  /** Instantaneous donor-cell internal-energy flux in the positive axis direction. */
+  energyFluxWm2(temperatureK: Float64Array): MacFaceField;
   step(temperatureK: Float64Array, dtS: number): AdvectionStep;
 }
 
@@ -119,6 +121,22 @@ export function createSealedThermalAdvection(
     maxDivergencePerS,
     maxCflStepS,
     maxAllowedStepS,
+    energyFluxWm2(field: Float64Array): MacFaceField {
+      summarize(field, grid.cellCount, capacity);
+      const flux = op.zeroFaceField();
+      for (const axis of AXES) {
+        for (let i = 0; i < rates[axis].length; i++) {
+          const rate = rates[axis][i]!;
+          if (rate === 0) continue;
+          const face = grid.faceInfo(axis, i);
+          const donor = rate > 0 ? face.minusCell : face.plusCell;
+          if (donor === null) throw new Error("Nonzero sealed transfer.");
+          const powerW = finite(capacity * field[donor]! * rate);
+          flux[axis][i] = finite(powerW / face.areaM2);
+        }
+      }
+      return flux;
+    },
     step(field: Float64Array, dtS: number): AdvectionStep {
       if (!Number.isFinite(dtS) || dtS < 0 || dtS > maxAllowedStepS) {
         throw new RangeError("Invalid or unstable advection time step.");
