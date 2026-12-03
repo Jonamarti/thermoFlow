@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { thermalLayer, isThermalMode } from "../../dist/apps/web/src/thermal-display.js";
 import { getTemplate } from "../../dist/packages/templates/src/index.js";
 import {
   createSealedConvectionCosineCase,
@@ -10,6 +11,9 @@ import {
   cellVelocity,
   flowSlice,
   maxDisplaySpeed,
+  cellVector,
+  vectorSlice,
+  maxDisplayMagnitude,
 } from "../../dist/apps/web/src/flow-slice.js";
 
 const template = getTemplate("sealed-room-v1");
@@ -92,4 +96,41 @@ test("convection cosine case shares initial averages and gravity-off matches dif
   stable.advanceTo(0.25);
   assert.ok(maxDisplaySpeed(stable.grid, stable.snapshot().velocity) <= 1e-10);
   assert.throws(() => simulation("z", -300), /amplitude/);
+});
+
+test("thermal display uses signed solver face averages, scale units and explicit availability", () => {
+  const s = simulation("x", 0);
+  const grid = s.grid;
+  const before = s.snapshot();
+  s.setThermalBoundaries({
+    schemaVersion: 1,
+    surfaces: { ...before.boundaries.surfaces, floor: { kind: "flux", fluxWm2: 50 } },
+  });
+  const state = s.snapshot();
+  const diagnostics = s.thermalDiagnostics();
+  const conduction = thermalLayer(diagnostics, "conduction");
+  const gradient = thermalLayer(diagnostics, "gradient");
+  const advection = thermalLayer(diagnostics, "advection");
+  assert.equal(isThermalMode("temperature"), false);
+  assert.equal(isThermalMode("advection"), true);
+  assert.equal(conduction.field, diagnostics.conductiveFluxWm2);
+  assert.equal(conduction.unit, "W/m²");
+  assert.equal(conduction.fixedHigh, 100);
+  assert.equal(gradient.unit, "K/m");
+  assert.equal(gradient.fixedHigh, 10);
+  assert.equal(advection.fixedHigh, 150000);
+  assert.equal(maxDisplayMagnitude(grid, advection.field), 0);
+  const v = cellVector(grid, conduction.field, [0, 0, 0]);
+  assert.equal(v[0], 0);
+  assert.equal(v[1], 0);
+  assert.ok(Math.abs(v[2] - 25) <= 2 * Number.EPSILON * 25);
+  const g = cellVector(grid, gradient.field, [0, 0, 0]);
+  assert.ok(Math.abs(g[2] + 25 / options.conductivityWmK) < 1e-10);
+  assert.equal(vectorSlice(grid, conduction.field, "xz", 0).at(-6).magnitude, Math.hypot(...v));
+  const delta = arrowDelta(v, "xz", 100, 1, 0);
+  assert.equal(delta[0], 0);
+  assert.ok(Math.abs(delta[1] + 0.25) <= 2 * Number.EPSILON * 0.25);
+  assert.deepEqual(arrowDelta([0, 0, 1e-11], "xz", 1, 1, 0), [0, -1e-11]);
+  assert.equal(thermalLayer({ ...diagnostics, wallGradientAvailable: false }, "gradient"), null);
+  assert.deepEqual(s.snapshot(), state);
 });
