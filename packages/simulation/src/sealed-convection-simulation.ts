@@ -36,6 +36,8 @@ import {
 } from "./sealed-convection-step.js";
 
 export interface ConvectionThermalDiagnostics extends ThermalTransportDiagnostics {
+  /** The instantaneous donor-cell flux is only a reference for FCT runs. */
+  readonly advectiveFluxScheme: "donor-cell" | "donor-cell-reference";
   readonly elapsedS: number;
   readonly conductivityWmK: number;
   readonly boundaries: ThermalBoundarySet;
@@ -263,6 +265,10 @@ export class SealedConvectionSimulation {
         this.#state.temperatureK,
         this.#state.velocity,
       ),
+      advectiveFluxScheme:
+        this.#stepper.configuration.thermalAdvectionScheme === "fct-ssprk2"
+          ? "donor-cell-reference"
+          : "donor-cell",
       elapsedS: this.#elapsedS,
       conductivityWmK,
       boundaries,
