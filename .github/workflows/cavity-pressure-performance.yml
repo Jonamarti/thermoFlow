@@ -1,0 +1,130 @@
+name: Cavity pressure performance
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/cavity-pressure-performance.yml'
+      - 'packages/physics/src/sealed-mac-operators.ts'
+permissions:
+  contents: read
+concurrency:
+  group: cavity-pressure-performance-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  paired:
+    name: Paired n16 pilot and exact diagnostic parity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    outputs:
+      full_cases: ${{ steps.compare.outputs.full_cases }}
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: candidate/package-lock.json
+      - name: Build baseline
+        working-directory: baseline
+        run: npm ci && npm run build
+      - name: Build candidate
+        working-directory: candidate
+        run: npm ci && npm run build
+      - name: Run baseline pilot
+        working-directory: baseline
+        run: GITHUB_SHA="$BASE_SHA" npm run experiment:cavity -- 1000 16 4096 0.125
+      - name: Run candidate pilot
+        working-directory: candidate
+        run: GITHUB_SHA="$CANDIDATE_SHA" npm run experiment:cavity -- 1000 16 4096 0.125
+      - name: Compare all reported numerical results and budget
+        id: compare
+        run: |
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { readFileSync, writeFileSync, appendFileSync, mkdirSync } from "node:fs";
+          const file = "artifacts/cavity-1000-16-4096-0.125.json";
+          const baseline = JSON.parse(readFileSync("baseline/" + file, "utf8"));
+          const candidate = JSON.parse(readFileSync("candidate/" + file, "utf8"));
+          const { sha: baseSha, wallSeconds: baseSeconds, node: baseNode, host: baseHost, ...base } = baseline;
+          const { sha: candidateSha, wallSeconds: candidateSeconds, node: candidateNode, host: candidateHost, ...next } = candidate;
+          assert.equal(baseSha, process.env.BASE_SHA);
+          assert.equal(candidateSha, process.env.CANDIDATE_SHA);
+          assert.equal(baseNode, candidateNode);
+          assert.deepEqual(baseHost, candidateHost);
+          assert.deepEqual(base.config, { rayleigh: 1000, cellsPerAxis: 16, stepsPerDiffusionTime: 4096, durationDiffusionTimes: 0.125 });
+          assert.equal(base.final.accepted, 512);
+          assert.equal(base.final.attempts, 512);
+          assert.equal(base.comparisonStatus, "transient-ineligible");
+          assert.deepEqual(next, base);
+          assert.ok(Number.isFinite(baseSeconds) && baseSeconds > 0);
+          assert.ok(Number.isFinite(candidateSeconds) && candidateSeconds > 0);
+          // A conservative linear estimate, including 25% margin, with 14 minutes
+          // reserved for computation inside the 18-minute job cap.
+          const cases = [4096, 8192].filter(steps => candidateSeconds * (steps / 512) * 1.25 <= 840);
+          const evidence = {
+            baseSha, candidateSha, node: baseNode, host: baseHost,
+            exactReportedParity: true, baseSeconds, candidateSeconds,
+            measuredSpeedup: baseSeconds / candidateSeconds,
+            estimatedSeconds4096: candidateSeconds * 8,
+            estimatedSeconds8192: candidateSeconds * 16,
+            eligibleFullCases: cases
+          };
+          mkdirSync("comparison", { recursive: true });
+          writeFileSync("comparison/result.json", JSON.stringify(evidence, null, 2) + "\n");
+          appendFileSync(process.env.GITHUB_OUTPUT, "full_cases=" + JSON.stringify(cases) + "\n");
+          console.log(JSON.stringify(evidence));
+          JS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: paired-cavity-pilot
+          path: |
+            baseline/artifacts/cavity-*.*
+            candidate/artifacts/cavity-*.*
+            comparison/result.json
+          if-no-files-found: warn
+          retention-days: 7
+  full:
+    name: Candidate n16 full horizon - ${{ matrix.steps }} steps
+    needs: paired
+    if: needs.paired.outputs.full_cases != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        steps: ${{ fromJSON(needs.paired.outputs.full_cases) }}
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
+      STEPS: ${{ matrix.steps }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Run full candidate cavity
+        run: GITHUB_SHA="$CANDIDATE_SHA" npm run experiment:cavity -- 1000 16 "$STEPS" 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: candidate-n16-full-${{ matrix.steps }}
+          path: artifacts/cavity-*.*
+          if-no-files-found: warn
+          retention-days: 7
