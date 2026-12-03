@@ -35,6 +35,13 @@ test(
       const speed = async () => Number(await page.locator("#flow-max").getAttribute("data-mps"));
       const vectors = async () =>
         Number(await page.locator("#flow-arrows").getAttribute("data-arrows"));
+      const lines = async () =>
+        Number(await page.locator("#flow-arrows").getAttribute("data-streamlines"));
+      const streamlinePath = page.locator("#flow-streamline-path");
+      const toggle = page.locator("#flow-streamlines");
+      await toggle.check();
+      assert.equal(await lines(), 0);
+      assert.equal(await streamlinePath.getAttribute("d"), "");
       assert.equal(await vectors(), 0);
       assert.equal(await page.locator('#flow-mode option[value="pressure"]').isDisabled(), true);
       for (let i = 0; i < 8; i++) await page.locator("#flow-step").click();
@@ -43,7 +50,23 @@ test(
       assert.ok((await vectors()) > 0);
       const before = await speed();
       await mkdir("artifacts", { recursive: true });
+      assert.ok((await lines()) > 0);
+      assert.equal(await page.locator("#flow-arrows").getAttribute("data-streamline-time"), "2");
+      const lineBefore = await streamlinePath.getAttribute("d");
+      await toggle.uncheck();
+      assert.equal(await lines(), 0);
+      await toggle.check();
+      assert.equal(await streamlinePath.getAttribute("d"), lineBefore);
+      assert.equal(await seconds(), 2);
+      assert.equal(await speed(), before);
+      await page.screenshot({
+        path: "artifacts/convection-streamlines-desktop.png",
+        fullPage: true,
+      });
       await page.locator("#flow-mode").selectOption("advection");
+      assert.equal(await toggle.isDisabled(), true);
+      assert.equal(await lines(), 0);
+      assert.equal(await streamlinePath.getAttribute("d"), "");
       assert.match(await page.locator("#flow-high").textContent(), /W\/m²/);
       assert.ok((await vectors()) > 0);
       assert.equal(await seconds(), 2);
@@ -53,6 +76,9 @@ test(
         fullPage: true,
       });
       await page.locator("#flow-mode").selectOption("temperature");
+      assert.equal(await toggle.isEnabled(), true);
+      assert.equal(await streamlinePath.getAttribute("d"), lineBefore);
+      await toggle.uncheck();
       await page.screenshot({
         path: "artifacts/convection-temperature-desktop.png",
         fullPage: true,
@@ -72,11 +98,13 @@ test(
       await page.locator("#flow-scale").selectOption("fixed");
       assert.equal(await seconds(), 2);
       assert.equal(await speed(), before);
+      await toggle.check();
       await page.locator("#flow-case").selectOption("no-gravity");
       assert.equal(await seconds(), 0);
       await page.locator("#flow-step").click();
       assert.equal(await speed(), 0);
       assert.equal(await vectors(), 0);
+      assert.equal(await lines(), 0);
       await page.locator("#flow-case").selectOption("stable");
       await page.locator("#flow-step").click();
       assert.ok((await speed()) <= 1e-10);
@@ -89,6 +117,12 @@ test(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
         true,
       );
+      assert.ok((await lines()) > 0);
+      await page.screenshot({
+        path: "artifacts/convection-streamlines-mobile.png",
+        fullPage: true,
+      });
+      await toggle.uncheck();
       await page.screenshot({
         path: "artifacts/convection-temperature-mobile.png",
         fullPage: true,
