@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ADIABATIC_THERMAL_BOUNDARIES, scenarioBuildingKey } from "../../dist/packages/domain/src/index.js";
+import {
+  ADIABATIC_THERMAL_BOUNDARIES,
+  scenarioBuildingKey,
+} from "../../dist/packages/domain/src/index.js";
 import { createSealedLimitedThermalAdvection } from "../../dist/packages/physics/src/index.js";
 import { SealedConvectionSimulation } from "../../dist/packages/simulation/src/index.js";
 import { runCubicCavityBenchmark } from "../../dist/packages/experiments/src/index.js";
