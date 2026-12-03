@@ -9,3 +9,5 @@ export { runConvectionBenchmark } from "./convection-benchmark.js";
 export { runThermalBoundaryBenchmark } from "./thermal-boundary-benchmark.js";
 
 export { runCubicCavityBenchmark, type CubicCavityConfig } from "./cubic-cavity-benchmark.js";
+
+export { estimateIsothermalXWallPower, type XWallPowerEstimate } from "./wall-reconstruction.js";

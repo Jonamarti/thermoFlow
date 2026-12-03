@@ -420,6 +420,12 @@ footer a {
   stroke-width: 1.8;
   filter: drop-shadow(0 0 1px white);
 }
+#flow-streamline-path {
+  stroke: #152b36;
+  stroke-width: 1.15;
+  stroke-dasharray: 4 2;
+  opacity: 0.95;
+}
 #flow-legend[data-mode="speed"],
 #flow-legend[data-mode="gradient"],
 #flow-legend[data-mode="conduction"],
