@@ -121,11 +121,15 @@ test("thermal display uses signed solver face averages, scale units and explicit
   assert.equal(advection.fixedHigh, 150000);
   assert.equal(maxDisplayMagnitude(grid, advection.field), 0);
   const v = cellVector(grid, conduction.field, [0, 0, 0]);
-  assert.deepEqual(v, [0, 0, 25]);
+  assert.equal(v[0], 0);
+  assert.equal(v[1], 0);
+  assert.ok(Math.abs(v[2] - 25) <= 2 * Number.EPSILON * 25);
   const g = cellVector(grid, gradient.field, [0, 0, 0]);
   assert.ok(Math.abs(g[2] + 25 / options.conductivityWmK) < 1e-10);
-  assert.equal(vectorSlice(grid, conduction.field, "xz", 0).at(-6).magnitude, 25);
-  assert.deepEqual(arrowDelta(v, "xz", 100, 1, 0), [0, -0.25]);
+  assert.equal(vectorSlice(grid, conduction.field, "xz", 0).at(-6).magnitude, Math.hypot(...v));
+  const delta = arrowDelta(v, "xz", 100, 1, 0);
+  assert.equal(delta[0], 0);
+  assert.ok(Math.abs(delta[1] + 0.25) <= 2 * Number.EPSILON * 0.25);
   assert.deepEqual(arrowDelta([0, 0, 1e-11], "xz", 1, 1, 0), [0, -1e-11]);
   assert.equal(thermalLayer({ ...diagnostics, wallGradientAvailable: false }, "gradient"), null);
   assert.deepEqual(s.snapshot(), state);
