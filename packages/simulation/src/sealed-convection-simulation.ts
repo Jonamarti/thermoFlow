@@ -1,9 +1,10 @@
-import { inspectBuilding, inspectScenario, kelvin } from "../../domain/src/index.js";
+import { inspectBuilding, inspectScenario, kelvin, THERMAL_SURFACES, type ThermalBoundarySet } from "../../domain/src/index.js";
 import { createSealedMacGrid, type SealedMacGrid } from "../../mesh/src/index.js";
 import {
   createSealedMacOperators,
   DRY_AIR_DENSITY_KG_M3,
-  type DiffusionDiagnostics,
+  type BoundaryDiffusionDiagnostics,
+  type SurfaceValues,
   type MacFaceField,
 } from "../../physics/src/index.js";
 import {
@@ -25,7 +26,7 @@ import {
   type SealedConvectionOptions,
 } from "./sealed-convection-step.js";
 
-export interface ConvectionSnapshot extends DiffusionDiagnostics {
+export interface ConvectionSnapshot extends BoundaryDiffusionDiagnostics {
   readonly temperatureK: Float64Array;
   readonly velocity: MacFaceField;
   /** Last accepted perturbation pressure, not atmospheric pressure; null before any step. */
@@ -38,6 +39,9 @@ export interface ConvectionSnapshot extends DiffusionDiagnostics {
   readonly massFlowKgS: 0;
   readonly configuration: SealedConvectionOptions;
   readonly initialEnergyJ: number;
+  readonly boundaries: ThermalBoundarySet;
+  readonly surfaceEnergyJ: SurfaceValues;
+  readonly netBoundaryEnergyJ: number;
   readonly energyErrorJ: number;
   readonly relativeEnergyError: number;
   readonly kineticEnergyJ: number;
@@ -47,6 +51,48 @@ export interface ConvectionSnapshot extends DiffusionDiagnostics {
   readonly lastStep: ConvectionStepDiagnostics | null;
   readonly work: ConvectionWork;
   readonly lastAdvance: ConvectionWork;
+}
+
+function zeros() {
+  return { xMin: 0, xMax: 0, yMin: 0, yMax: 0, floor: 0, ceiling: 0 };
+}
+
+function emptyHeat() {
+  return { values: Object.freeze(zeros()), corrections: Object.freeze(zeros()) };
+}
+
+function addHeat(old: ReturnType<typeof emptyHeat>, step: SurfaceValues) {
+  const values = zeros();
+  const corrections = zeros();
+  for (const surface of THERMAL_SURFACES) {
+    const adjusted = step[surface] - old.corrections[surface];
+    values[surface] = old.values[surface] + adjusted;
+    corrections[surface] = values[surface] - old.values[surface] - adjusted;
+    if (!Number.isFinite(values[surface]) || !Number.isFinite(corrections[surface])) {
+      throw new RangeError("Thermal ledger overflow.");
+    }
+  }
+  return { values: Object.freeze(values), corrections: Object.freeze(corrections) };
+}
+
+function sumHeat(values: SurfaceValues): number {
+  let sum = 0;
+  let correction = 0;
+  for (const surface of THERMAL_SURFACES) {
+    const adjusted = values[surface] - correction;
+    const next = sum + adjusted;
+    correction = next - sum - adjusted;
+    sum = next;
+  }
+  if (!Number.isFinite(sum)) throw new RangeError("Thermal ledger overflow.");
+  return sum;
+}
+
+function thermalError(initial: number, current: number, heat: ReturnType<typeof emptyHeat>) {
+  const absolute = THERMAL_SURFACES.reduce((sum, s) => sum + Math.abs(heat.values[s]), 0);
+  const scale = absolute === 0 ? initial : Math.max(initial, current, absolute);
+  if (!Number.isFinite(scale)) throw new RangeError("Thermal ledger scale overflow.");
+  return (current - initial - sumHeat(heat.values)) / scale;
 }
 
 /** Divide the remaining interval to avoid a tiny artificial final step. */
@@ -68,7 +114,7 @@ function chooseStep(remaining: number, cap: number): number {
 /** Bounded, transactional CPU Float64 clock for a closed adiabatic room. */
 export class SealedConvectionSimulation {
   readonly #grid: SealedMacGrid;
-  readonly #stepper: ReturnType<typeof createConvectionStepper>;
+  #stepper: ReturnType<typeof createConvectionStepper>;
   readonly #limits: Required<ConvectionWorkLimits>;
   readonly #durationS: number;
   readonly #requestedMaxStepS: number;
@@ -79,6 +125,7 @@ export class SealedConvectionSimulation {
   #mechanical: ConvectionMechanicalBalance;
   #work = emptyWork();
   #lastAdvance = emptyWork();
+  #heat = emptyHeat();
 
   constructor(
     buildingInput: unknown,
@@ -87,12 +134,13 @@ export class SealedConvectionSimulation {
     initialTemperatureK?: Float64Array,
     initialVelocity?: MacFaceField,
     limits: ConvectionWorkLimits = {},
+    boundaries?: ThermalBoundarySet,
   ) {
     const building = inspectBuilding(buildingInput).document;
     const scenario = inspectScenario(scenarioInput, building);
     this.#grid = createSealedMacGrid(building, scenario);
     this.#limits = checkedLimits(limits);
-    this.#stepper = createConvectionStepper(this.grid, options);
+    this.#stepper = createConvectionStepper(this.grid, options, boundaries);
     this.#durationS = scenario.time.durationS;
     this.#requestedMaxStepS = scenario.time.maxStepS;
     this.#exteriorK = scenario.exteriorTemperatureK;
@@ -117,6 +165,13 @@ export class SealedConvectionSimulation {
     this.#exteriorK = kelvin(temperatureK);
   }
 
+  setThermalBoundaries(boundaries: ThermalBoundarySet): void {
+    const stepper = createConvectionStepper(this.grid, this.#stepper.configuration, boundaries);
+    const thermal = stepper.diagnoseThermal(this.#state.temperatureK);
+    this.#stepper = stepper;
+    this.#state = { ...this.#state, thermal };
+  }
+
   advanceTo(targetS: number): void {
     if (!Number.isFinite(targetS) || targetS < this.#elapsedS || targetS > this.#durationS) {
       throw new RangeError("Target time is outside the remaining scenario duration.");
@@ -126,6 +181,7 @@ export class SealedConvectionSimulation {
     let elapsed = this.#elapsedS;
     let state = this.#state;
     let mechanical = this.#mechanical;
+    let heat = this.#heat;
     const staticCap = Math.min(this.#requestedMaxStepS, this.#stepper.staticCapS);
     while (elapsed < targetS) {
       const momentum = this.#stepper.prepare(state.velocity);
@@ -146,7 +202,8 @@ export class SealedConvectionSimulation {
         }
         const next = attempt.state;
         const initialEnergy = this.#initial.thermal.internalEnergyJ;
-        const error = (next.thermal.internalEnergyJ - initialEnergy) / initialEnergy;
+        heat = addHeat(heat, next.lastStep!.surfaceEnergyJ);
+        const error = thermalError(initialEnergy, next.thermal.internalEnergyJ, heat);
         if (!Number.isFinite(error) || Math.abs(error) > 1e-10) {
           throw new RangeError("Convection cumulative thermal energy balance failed.");
         }
@@ -160,13 +217,16 @@ export class SealedConvectionSimulation {
     // Commit once, after every substep and budget/balance check succeeds.
     this.#state = state;
     this.#mechanical = mechanical;
+    this.#heat = heat;
     this.#elapsedS = targetS;
     this.#lastAdvance = budget.work;
     this.#work = work;
   }
 
   reset(): void {
-    this.#state = this.#initial;
+    const thermal = this.#stepper.diagnoseThermal(this.#initial.temperatureK);
+    this.#state = { ...this.#initial, thermal };
+    this.#heat = emptyHeat();
     this.#elapsedS = 0;
     this.#mechanical = initialBalance(this.#initial.kineticEnergyJ);
     this.#work = emptyWork();
@@ -176,7 +236,8 @@ export class SealedConvectionSimulation {
   snapshot(): ConvectionSnapshot {
     const state = this.#state;
     const initialEnergyJ = this.#initial.thermal.internalEnergyJ;
-    const energyErrorJ = state.thermal.internalEnergyJ - initialEnergyJ;
+    const netBoundaryEnergyJ = sumHeat(this.#heat.values);
+    const energyErrorJ = state.thermal.internalEnergyJ - initialEnergyJ - netBoundaryEnergyJ;
     return Object.freeze({
       ...state.thermal,
       temperatureK: new Float64Array(state.temperatureK),
@@ -191,7 +252,10 @@ export class SealedConvectionSimulation {
       configuration: this.#stepper.configuration,
       initialEnergyJ,
       energyErrorJ,
-      relativeEnergyError: energyErrorJ / initialEnergyJ,
+      relativeEnergyError: thermalError(initialEnergyJ, state.thermal.internalEnergyJ, this.#heat),
+      boundaries: this.#stepper.boundaries,
+      surfaceEnergyJ: this.#heat.values,
+      netBoundaryEnergyJ,
       kineticEnergyJ: state.kineticEnergyJ,
       maxAbsComponentMps: state.maxAbsComponentMps,
       maxDensityAnomaly: state.maxDensityAnomaly,
