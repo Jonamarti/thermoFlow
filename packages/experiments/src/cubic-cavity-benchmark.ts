@@ -156,8 +156,10 @@ function observe(
     pressureFaceVisits: state.work.pressureFaceVisits,
     lastDtS: state.lastStep?.dtS ?? 0,
     lastLimitedFaces:
-      state.lastStep?.limitedCorrectionStages?.reduce((sum, stage) => sum + stage.limitedFaces, 0) ??
-      null,
+      state.lastStep?.limitedCorrectionStages?.reduce(
+        (sum, stage) => sum + stage.limitedFaces,
+        0,
+      ) ?? null,
   };
 }
 
