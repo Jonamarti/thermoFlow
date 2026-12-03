@@ -95,9 +95,8 @@ export function createConvectionStepper(
   options: SealedConvectionOptions,
   boundaries: ThermalBoundarySet = ADIABATIC_THERMAL_BOUNDARIES,
 ) {
-  const scheme = options.thermalAdvectionScheme === undefined
-    ? "donor-cell"
-    : options.thermalAdvectionScheme;
+  const scheme =
+    options.thermalAdvectionScheme === undefined ? "donor-cell" : options.thermalAdvectionScheme;
   if (scheme !== "donor-cell" && scheme !== "fct-ssprk2") {
     throw new RangeError("Unsupported thermal advection scheme.");
   }
@@ -163,27 +162,29 @@ export function createConvectionStepper(
       const nextMomentum = prepare(p.velocity);
       const capS = Math.min(thermal.maxAllowedStepS, nextMomentum.maxAllowedStepS);
       if (dtS > capS) return { accepted: false, capS, projection: p.diagnostics };
-      const limited = scheme === "fct-ssprk2"
-        ? createSealedLimitedThermalAdvection(grid, p.velocity).step(state.temperatureK, dtS)
-        : null;
-      const a = limited === null
-        ? thermal.step(state.temperatureK, dtS)
-        : {
-            temperatureK: limited.temperatureK,
-            diagnostics: Object.freeze({
-              dtS: limited.diagnostics.dtS,
-              maxCourant: limited.diagnostics.maxCourant,
-              maxDivergencePerS: thermal.maxDivergencePerS,
-              maxVolumeImbalanceFraction: dtS * thermal.maxDivergencePerS,
-              initialEnergyJ: limited.diagnostics.initialEnergyJ,
-              internalEnergyJ: limited.diagnostics.internalEnergyJ,
-              energyErrorJ: limited.diagnostics.internalEnergyJ - limited.diagnostics.initialEnergyJ,
-              relativeEnergyError: limited.diagnostics.relativeEnergyError,
-              minTemperatureK: limited.diagnostics.minTemperatureK,
-              maxTemperatureK: limited.diagnostics.maxTemperatureK,
-              boundaryThermalPowerW: 0 as const,
-            }),
-          };
+      const limited =
+        scheme === "fct-ssprk2"
+          ? createSealedLimitedThermalAdvection(grid, p.velocity).step(state.temperatureK, dtS)
+          : null;
+      const a =
+        limited === null
+          ? thermal.step(state.temperatureK, dtS)
+          : {
+              temperatureK: limited.temperatureK,
+              diagnostics: Object.freeze({
+                dtS: limited.diagnostics.dtS,
+                maxCourant: limited.diagnostics.maxCourant,
+                maxDivergencePerS: thermal.maxDivergencePerS,
+                maxVolumeImbalanceFraction: dtS * thermal.maxDivergencePerS,
+                initialEnergyJ: limited.diagnostics.initialEnergyJ,
+                internalEnergyJ: limited.diagnostics.internalEnergyJ,
+                energyErrorJ: limited.diagnostics.internalEnergyJ - limited.diagnostics.initialEnergyJ,
+                relativeEnergyError: limited.diagnostics.relativeEnergyError,
+                minTemperatureK: limited.diagnostics.minTemperatureK,
+                maxTemperatureK: limited.diagnostics.maxTemperatureK,
+                boundaryThermalPowerW: 0 as const,
+              }),
+            };
       const t = diffusion.step(a.temperatureK, dtS);
       const source = buoyancy.acceleration(t.temperatureK);
       const maximum = maxComponent(p.velocity);
