@@ -96,3 +96,10 @@ export {
   diagnoseThermalTransport,
   type ThermalTransportDiagnostics,
 } from "./thermal-transport-diagnostics.js";
+
+export {
+  createSealedLimitedThermalAdvection,
+  type LimitedCorrectionDiagnostics,
+  type LimitedThermalStep,
+  type SealedLimitedThermalAdvection,
+} from "./sealed-limited-thermal-advection.js";
