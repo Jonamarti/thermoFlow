@@ -127,7 +127,10 @@ test(
       );
       await page.screenshot({ path: "artifacts/convection-boundaries-mobile.png", fullPage: true });
       await page.setViewportSize({ width: 1280, height: 900 });
-      await page.screenshot({ path: "artifacts/convection-boundaries-desktop.png", fullPage: true });
+      await page.screenshot({
+        path: "artifacts/convection-boundaries-desktop.png",
+        fullPage: true,
+      });
       await page.locator("#flow-case").selectOption("lateral");
       assert.equal(await seconds(), 0);
       assert.equal(await value(netPower), 0);
