@@ -11,3 +11,8 @@ export { runThermalBoundaryBenchmark } from "./thermal-boundary-benchmark.js";
 export { runCubicCavityBenchmark, type CubicCavityConfig } from "./cubic-cavity-benchmark.js";
 
 export { estimateIsothermalXWallPower, type XWallPowerEstimate } from "./wall-reconstruction.js";
+
+export {
+  diagnoseDonorCellThermalMixing,
+  type ThermalMixingDiagnostics,
+} from "./thermal-mixing-diagnostics.js";

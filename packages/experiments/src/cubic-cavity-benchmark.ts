@@ -9,6 +9,7 @@ import {
   type ConvectionSnapshot,
   type SealedConvectionOptions,
 } from "../../simulation/src/index.js";
+import { diagnoseDonorCellThermalMixing } from "./thermal-mixing-diagnostics.js";
 import { estimateIsothermalXWallPower } from "./wall-reconstruction.js";
 
 const AXES = ["x", "y", "z"] as const;
@@ -106,6 +107,7 @@ function observe(
     nusseltCold,
     reconstructedNusseltHot,
     reconstructedNusseltCold,
+    ...diagnoseDonorCellThermalMixing(grid, state.temperatureK, state.velocity, ALPHA),
     nusseltImbalance: Math.abs(nusseltHot - nusseltCold) / Math.max(1, nusseltHot, nusseltCold),
     uMax: maxPositive(state.velocity.x) / VELOCITY_SCALE_MPS,
     vMax: maxPositive(state.velocity.y) / VELOCITY_SCALE_MPS,
