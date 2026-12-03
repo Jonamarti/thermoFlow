@@ -8,6 +8,7 @@ import {
 } from "../../domain/src/index.js";
 import type { SealedMacGrid } from "../../mesh/src/index.js";
 import { createSealedDiffusion, type DiffusionDiagnostics } from "./sealed-diffusion.js";
+import { createSealedMacOperators, type MacFaceField } from "./sealed-mac-operators.js";
 
 const AXES = ["x", "y", "z"] as const;
 const DIRECTIONS = [0, 1, 2] as const;
@@ -40,6 +41,8 @@ export interface ThermalBoundaryDiffusion {
   readonly cellHeatCapacityJK: number;
   readonly maxStableStepS: number;
   diagnose(field: Float64Array): BoundaryDiffusionDiagnostics;
+  /** Instantaneous conductive/boundary heat flux, positive along each coordinate axis. */
+  heatFluxWm2(field: Float64Array): MacFaceField;
   step(field: Float64Array, dtS: number): BoundaryDiffusionStep;
 }
 
@@ -186,6 +189,27 @@ export function createThermalBoundaryDiffusion(
     cellHeatCapacityJK: capacity,
     maxStableStepS,
     diagnose,
+    heatFluxWm2(field: Float64Array): MacFaceField {
+      interior.diagnose(field);
+      const mac = createSealedMacOperators(grid);
+      const flux = k === 0 ? mac.zeroFaceField() : mac.gradient(field);
+      for (const normal of DIRECTIONS) {
+        const axis = AXES[normal];
+        for (let i = 0; i < flux[axis].length; i++) {
+          const face = grid.faceInfo(axis, i);
+          if (face.boundary === "interior") {
+            flux[axis][i] = finite(-k * flux[axis][i]!);
+            continue;
+          }
+          const side = face.minusCell === null ? 0 : 1;
+          const cell = face.minusCell ?? face.plusCell;
+          if (cell === null) throw new Error("Missing boundary cell.");
+          const watts = power(laws[normal * 2 + side]!, field[cell]!);
+          flux[axis][i] = finite((side === 0 ? watts : -watts) / face.areaM2);
+        }
+      }
+      return flux;
+    },
     step(field: Float64Array, dtS: number): BoundaryDiffusionStep {
       if (!Number.isFinite(dtS) || dtS < 0 || dtS > maxStableStepS) {
         throw new RangeError("Invalid or unstable thermal boundary time step.");

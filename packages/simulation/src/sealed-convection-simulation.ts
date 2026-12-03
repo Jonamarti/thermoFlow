@@ -9,6 +9,8 @@ import {
 import { createSealedMacGrid, type SealedMacGrid } from "../../mesh/src/index.js";
 import {
   createSealedMacOperators,
+  diagnoseThermalTransport,
+  type ThermalTransportDiagnostics,
   DRY_AIR_DENSITY_KG_M3,
   type BoundaryDiffusionDiagnostics,
   type SurfaceValues,
@@ -32,6 +34,12 @@ import {
   type ConvectionStepDiagnostics,
   type SealedConvectionOptions,
 } from "./sealed-convection-step.js";
+
+export interface ConvectionThermalDiagnostics extends ThermalTransportDiagnostics {
+  readonly elapsedS: number;
+  readonly conductivityWmK: number;
+  readonly boundaries: ThermalBoundarySet;
+}
 
 export interface ConvectionSnapshot extends BoundaryDiffusionDiagnostics {
   readonly temperatureK: Float64Array;
@@ -242,6 +250,23 @@ export class SealedConvectionSimulation {
     this.#mechanical = initialBalance(this.#initial.kineticEnergyJ);
     this.#work = emptyWork();
     this.#lastAdvance = emptyWork();
+  }
+
+  thermalDiagnostics(): ConvectionThermalDiagnostics {
+    const conductivityWmK = this.#stepper.configuration.conductivityWmK;
+    const boundaries = this.#stepper.boundaries;
+    return Object.freeze({
+      ...diagnoseThermalTransport(
+        this.grid,
+        conductivityWmK,
+        boundaries,
+        this.#state.temperatureK,
+        this.#state.velocity,
+      ),
+      elapsedS: this.#elapsedS,
+      conductivityWmK,
+      boundaries,
+    });
   }
 
   snapshot(): ConvectionSnapshot {
