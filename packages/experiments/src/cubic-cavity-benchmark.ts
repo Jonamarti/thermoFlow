@@ -4,11 +4,13 @@ import {
   type BuildingDocument,
   type ThermalBoundarySet,
 } from "../../domain/src/index.js";
+import type { SealedMacGrid } from "../../mesh/src/index.js";
 import {
   SealedConvectionSimulation,
   type ConvectionSnapshot,
   type SealedConvectionOptions,
 } from "../../simulation/src/index.js";
+import { estimateIsothermalXWallPower } from "./wall-reconstruction.js";
 
 const AXES = ["x", "y", "z"] as const;
 const H = 1;
@@ -80,16 +82,31 @@ function maxDifference(current: Float64Array, previous: Float64Array): number {
   return maximum;
 }
 
-function observe(state: ConvectionSnapshot, previous: ConvectionSnapshot | null) {
+function observe(
+  grid: SealedMacGrid,
+  state: ConvectionSnapshot,
+  previous: ConvectionSnapshot | null,
+) {
   const timeStar = state.elapsedS / TIME_SCALE_S;
   const interval = previous === null ? 0 : (state.elapsedS - previous.elapsedS) / TIME_SCALE_S;
   const nusseltHot = state.surfacePowerW.xMin / POWER_SCALE_W;
   const nusseltCold = -state.surfacePowerW.xMax / POWER_SCALE_W;
+  const estimate = estimateIsothermalXWallPower(
+    grid,
+    state.temperatureK,
+    K,
+    T0 + DELTA_T / 2,
+    T0 - DELTA_T / 2,
+  );
+  const reconstructedNusseltHot = estimate.xMinW / POWER_SCALE_W;
+  const reconstructedNusseltCold = -estimate.xMaxW / POWER_SCALE_W;
   return {
     timeStar,
     elapsedS: state.elapsedS,
     nusseltHot,
     nusseltCold,
+    reconstructedNusseltHot,
+    reconstructedNusseltCold,
     nusseltImbalance: Math.abs(nusseltHot - nusseltCold) / Math.max(1, nusseltHot, nusseltCold),
     uMax: maxPositive(state.velocity.x) / VELOCITY_SCALE_MPS,
     vMax: maxPositive(state.velocity.y) / VELOCITY_SCALE_MPS,
@@ -253,10 +270,12 @@ export function runCubicCavityBenchmark(input: CubicCavityConfig) {
   requireCase(simulation.grid.cellCount === n ** 3, "Unexpected grid shape.");
   const start = simulation.snapshot();
   verify(simulation, start);
-  const rows = [observe(start, null)];
+  const rows = [observe(simulation.grid, start, null)];
   requireCase(
     Math.abs(rows[0]!.nusseltHot - 1) <= 1e-10 &&
       Math.abs(rows[0]!.nusseltCold - 1) <= 1e-10 &&
+      Math.abs(rows[0]!.reconstructedNusseltHot - 1) <= 1e-10 &&
+      Math.abs(rows[0]!.reconstructedNusseltCold - 1) <= 1e-10 &&
       rows[0]!.uMax === 0 &&
       rows[0]!.vMax === 0 &&
       rows[0]!.wMax === 0,
@@ -269,7 +288,7 @@ export function runCubicCavityBenchmark(input: CubicCavityConfig) {
     const state = simulation.snapshot();
     verify(simulation, state);
     requireCase(state.elapsedS === i * dtS, "Physical clock.");
-    rows.push(observe(state, previous));
+    rows.push(observe(simulation.grid, state, previous));
     previous = state;
   }
   const final = rows.at(-1)!;
@@ -307,6 +326,9 @@ export function runCubicCavityBenchmark(input: CubicCavityConfig) {
     approximateSteady,
     comparisonStatus: approximateSteady ? "steady-screening-only" : "transient-ineligible",
     relativeDiscrepancies,
+    // Postprocessing only: never replace conservative Nu or its acceptance metrics.
+    reconstructedNusseltColdRelativeDiscrepancy:
+      (final.reconstructedNusseltCold - reference.nusselt) / reference.nusselt,
     requestedSteps: steps,
     extraAcceptedSteps: final.accepted - steps,
     final,
