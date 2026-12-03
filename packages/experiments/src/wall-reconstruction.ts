@@ -1,4 +1,4 @@
-import type { SealedMacGrid } from "../../mesh/src/index.js";
+import type { SealedConvectionSimulation } from "../../simulation/src/index.js";
 
 export interface XWallPowerEstimate {
   /** Power into the air, not the conservative solver boundary flux. */
@@ -16,7 +16,7 @@ function finite(value: number): number {
  * from each isothermal x wall. Never use as a boundary update or energy ledger.
  */
 export function estimateIsothermalXWallPower(
-  grid: SealedMacGrid,
+  grid: SealedConvectionSimulation["grid"],
   temperatureK: Float64Array,
   conductivityWmK: number,
   xMinTemperatureK: number,

@@ -4,7 +4,6 @@ import {
   type BuildingDocument,
   type ThermalBoundarySet,
 } from "../../domain/src/index.js";
-import type { SealedMacGrid } from "../../mesh/src/index.js";
 import {
   SealedConvectionSimulation,
   type ConvectionSnapshot,
@@ -83,7 +82,7 @@ function maxDifference(current: Float64Array, previous: Float64Array): number {
 }
 
 function observe(
-  grid: SealedMacGrid,
+  grid: SealedConvectionSimulation["grid"],
   state: ConvectionSnapshot,
   previous: ConvectionSnapshot | null,
 ) {
