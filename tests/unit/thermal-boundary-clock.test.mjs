@@ -185,7 +185,9 @@ test("thermal failure after an accepted local substep rolls back the complete ad
   assert.deepEqual(simulation.snapshot(), start);
   simulation.advanceTo(0.25);
   near(simulation.snapshot().temperatureK[0], 320);
-  simulation.setThermalBoundaries(conditions({ floor: { kind: "flux", fluxWm2: -1400 * capacity } }));
+  simulation.setThermalBoundaries(
+    conditions({ floor: { kind: "flux", fluxWm2: -1400 * capacity } }),
+  );
   const before = simulation.snapshot();
   assert.throws(() => simulation.advanceTo(0.5));
   assert.deepEqual(simulation.snapshot(), before);
