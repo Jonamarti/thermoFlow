@@ -106,7 +106,8 @@ export function createSealedMacOperators(grid: SealedMacGrid): SealedMacOperator
 
   function negativeLaplacian(scalar: Float64Array): Float64Array {
     validateArray(scalar, grid.cellCount);
-    const topology = (interiorPairs ??= AXES.map(collectPairs));
+    interiorPairs ??= AXES.map(collectPairs);
+    const topology = interiorPairs;
     const result = new Float64Array(grid.cellCount);
     for (const [normal, pairs] of topology.entries()) {
       const distance = grid.spacingM[normal]!;
