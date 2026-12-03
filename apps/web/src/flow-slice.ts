@@ -7,7 +7,7 @@ const DIRECTIONS = [0, 1, 2] as const;
 export const DISPLAY_REST_MPS = 1e-10;
 
 /** Average the two adjacent normal MAC faces for display only. */
-export function cellVelocity(grid: SealedMacGrid, field: MacFaceField, cell: Vector3): Vector3 {
+export function cellVector(grid: SealedMacGrid, field: MacFaceField, cell: Vector3): Vector3 {
   const result: [number, number, number] = [0, 0, 0];
   grid.cellIndex(...cell);
   for (const a of DIRECTIONS) {
@@ -17,22 +17,24 @@ export function cellVelocity(grid: SealedMacGrid, field: MacFaceField, cell: Vec
     const lowValue = field[axis][grid.faceIndex(axis, ...cell)]!;
     const highValue = field[axis][grid.faceIndex(axis, ...high)]!;
     const value = lowValue / 2 + highValue / 2;
-    if (!Number.isFinite(value)) throw new RangeError("Invalid display velocity.");
+    if (!Number.isFinite(value)) throw new RangeError("Invalid display vector.");
     result[a] = value;
   }
   return result;
 }
 
-export function maxDisplaySpeed(grid: SealedMacGrid, field: MacFaceField): number {
+export function maxDisplayMagnitude(grid: SealedMacGrid, field: MacFaceField): number {
   let maximum = 0;
   for (let i = 0; i < grid.cellCount; i++) {
-    maximum = Math.max(maximum, Math.hypot(...cellVelocity(grid, field, grid.cellCoordinates(i))));
+    const magnitude = Math.hypot(...cellVector(grid, field, grid.cellCoordinates(i)));
+    if (!Number.isFinite(magnitude)) throw new RangeError("Invalid display magnitude.");
+    maximum = Math.max(maximum, magnitude);
   }
   return maximum;
 }
 
 /** Raster and glyphs share the same top-down row convention as temperature. */
-export function flowSlice(
+export function vectorSlice(
   grid: SealedMacGrid,
   field: MacFaceField,
   plane: SlicePlane,
@@ -45,11 +47,11 @@ export function flowSlice(
   for (let row = 0; row < rows; row++) {
     for (let column = 0; column < columns; column++) {
       const cell = sliceCell(grid, plane, layer, column, row);
-      const velocity = cellVelocity(grid, field, cell);
+      const vector = cellVector(grid, field, cell);
       samples.push({
         index: grid.cellIndex(...cell),
-        velocity,
-        speedMps: Math.hypot(...velocity),
+        vector,
+        magnitude: Math.hypot(...vector),
         xM: (column + 0.5) * grid.spacingM[axes.horizontal],
         yM: (row + 0.5) * grid.spacingM[axes.vertical],
       });
@@ -58,27 +60,47 @@ export function flowSlice(
   return samples;
 }
 
+// Preserve the existing velocity presentation API for callers and regression tests.
+export const cellVelocity = cellVector;
+export const maxDisplaySpeed = maxDisplayMagnitude;
+
+export function flowSlice(
+  grid: SealedMacGrid,
+  field: MacFaceField,
+  plane: SlicePlane,
+  layer: number,
+) {
+  return vectorSlice(grid, field, plane, layer).map(({ vector, magnitude, ...sample }) => ({
+    ...sample,
+    velocity: vector,
+    speedMps: magnitude,
+  }));
+}
+
 /** SVG direction uses positive physical vertical up, negative screen y. */
 export function arrowDelta(
-  velocity: Vector3,
+  vector: Vector3,
   plane: SlicePlane,
-  scaleMps: number,
+  scale: number,
   maxLengthM: number,
+  minimumMagnitude = DISPLAY_REST_MPS,
 ): readonly [number, number] | null {
   if (
-    !Number.isFinite(scaleMps) ||
-    scaleMps <= 0 ||
+    !Number.isFinite(scale) ||
+    scale <= 0 ||
+    !Number.isFinite(minimumMagnitude) ||
+    minimumMagnitude < 0 ||
     !Number.isFinite(maxLengthM) ||
     maxLengthM <= 0
   ) {
     throw new RangeError("Invalid arrow scale.");
   }
   const { horizontal, vertical } = sliceAxes(plane);
-  const x = velocity[horizontal];
-  const y = -velocity[vertical];
-  const speed = Math.hypot(x, y);
-  if (!Number.isFinite(speed)) throw new RangeError("Invalid arrow velocity.");
-  if (speed <= DISPLAY_REST_MPS) return null;
-  const length = maxLengthM * Math.min(1, speed / scaleMps);
-  return [(x / speed) * length, (y / speed) * length];
+  const x = vector[horizontal];
+  const y = -vector[vertical];
+  const magnitude = Math.hypot(x, y);
+  if (!Number.isFinite(magnitude)) throw new RangeError("Invalid arrow vector.");
+  if (magnitude <= minimumMagnitude) return null;
+  const length = maxLengthM * Math.min(1, magnitude / scale);
+  return [(x / magnitude) * length, (y / magnitude) * length];
 }

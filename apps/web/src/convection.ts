@@ -2,7 +2,14 @@ import { toCelsius } from "../../../packages/domain/src/index.js";
 import { createSealedConvectionCosineCase } from "../../../packages/simulation/src/index.js";
 import { getTemplate } from "../../../packages/templates/src/index.js";
 import { bindBoundaryPanel } from "./boundary-panel.js";
-import { arrowDelta, cellVelocity, flowSlice, maxDisplaySpeed } from "./flow-slice.js";
+import {
+  arrowDelta,
+  cellVector,
+  maxDisplayMagnitude,
+  maxDisplaySpeed,
+  vectorSlice,
+} from "./flow-slice.js";
+import { isThermalMode, thermalLayer, type ThermalLayer } from "./thermal-display.js";
 import { sliceAxes, sliceCell, temperatureColor, type SlicePlane } from "./thermal-slice.js";
 
 function element<T extends HTMLElement>(id: string, type: { new (): T }): T {
@@ -95,7 +102,7 @@ function speedColor(value: number, high: number): readonly [number, number, numb
   return [Math.round(239 - 216 * f), Math.round(246 - 153 * f), Math.round(246 - 118 * f)];
 }
 
-function drawField(maximum: number): void {
+function drawField(maximum: number, thermal: ThermalLayer | null): void {
   const grid = simulation.grid;
   const a = sliceAxes(plane);
   const layer = layerInput.valueAsNumber;
@@ -103,9 +110,11 @@ function drawField(maximum: number): void {
   const rows = grid.shape[a.vertical];
   const width = grid.lengthsM[a.horizontal];
   const height = grid.lengthsM[a.vertical];
-  const samples = flowSlice(grid, state.velocity, plane, layer);
+  const samples = vectorSlice(grid, thermal?.field ?? state.velocity, plane, layer);
   const automatic = scale.value === "auto";
-  const speedHigh = automatic ? Math.max(maximum, 0.001) : 0.5;
+  const vectorHigh = automatic
+    ? Math.max(thermal ? maxDisplayMagnitude(grid, thermal.field) : maximum, 0.001)
+    : (thermal?.fixedHigh ?? 0.5);
   const pressure = state.pressurePa;
   const pressureOption = mode.querySelector<HTMLOptionElement>('option[value="pressure"]');
   if (!pressureOption) throw new Error("Missing pressure mode.");
@@ -118,10 +127,10 @@ function drawField(maximum: number): void {
   if (pressure) {
     for (const value of pressure) pressureMax = Math.max(pressureMax, Math.abs(value));
   }
-  if (mode.value === "speed") {
+  if (thermal || mode.value === "speed") {
     low = 0;
-    high = speedHigh;
-    unit = "m/s";
+    high = vectorHigh;
+    unit = thermal?.unit ?? "m/s";
   } else if (mode.value === "pressure") {
     high = automatic ? Math.max(pressureMax, 0.001) : 0.5;
     low = -high;
@@ -142,12 +151,12 @@ function drawField(maximum: number): void {
     const value =
       mode.value === "pressure" ? pressure![sample.index]! : state.temperatureK[sample.index]!;
     const color =
-      mode.value === "speed"
-        ? speedColor(sample.speedMps, high)
+      thermal || mode.value === "speed"
+        ? speedColor(sample.magnitude, high)
         : temperatureColor(value, low, high);
     image.data.set([...color, 255], i * 4);
     if (!arrows.checked) continue;
-    const delta = arrowDelta(sample.velocity, plane, speedHigh, maxLength);
+    const delta = arrowDelta(sample.vector, plane, vectorHigh, maxLength, thermal ? 0 : undefined);
     if (!delta) continue;
     const [dx, dy] = delta;
     const x = sample.xM - dx / 2;
@@ -170,7 +179,17 @@ function drawField(maximum: number): void {
   text("flow-low", label(low));
   text("flow-high", label(high));
   element("flow-legend", HTMLElement).dataset.mode = mode.value;
-  text("flow-vector-scale", "Flechas: escala " + number.format(speedHigh) + " m/s");
+  const vectorUnit = thermal?.unit ?? "m/s";
+  text("flow-vector-label", thermal?.label ?? "Vectores de velocidad");
+  text("flow-vector-scale", "Flechas: escala " + number.format(vectorHigh) + " " + vectorUnit);
+  text(
+    "flow-vector-note",
+    thermal
+      ? thermal.explanation +
+          " Magnitud 3D y flechas proyectadas; promedio de caras MAC, no trayectorias."
+      : "Componentes en el plano, promediadas de caras MAC; no trayectorias. Se omiten residuos ≤ 10⁻¹⁰ m/s.",
+  );
+  canvas.setAttribute("aria-label", "Corte de " + (thermal?.label ?? mode.value));
   const position = grid.originM[a.normal] + (layer + 0.5) * grid.spacingM[a.normal];
   text("flow-position", axisLabels[a.normal] + " = " + number.format(position) + " m");
   text("flow-orientation", axisLabels[a.horizontal] + " → " + axisLabels[a.vertical] + " ↑");
@@ -178,14 +197,21 @@ function drawField(maximum: number): void {
   marker.style.top = (100 * (row + 0.5)) / rows + "%";
 }
 
-function drawProbe(): void {
+function drawProbe(thermal: ThermalLayer | null): void {
   const grid = simulation.grid;
   const cell = sliceCell(grid, plane, layerInput.valueAsNumber, column, row);
   const index = grid.cellIndex(...cell);
-  const velocity = cellVelocity(grid, state.velocity, cell);
+  const vector = cellVector(grid, thermal?.field ?? state.velocity, cell);
   const temperature = number.format(toCelsius(state.temperatureK[index]!)) + " °C";
-  const speed = number.format(Math.hypot(...velocity)) + " m/s";
-  text("flow-probe", temperature + " · " + speed);
+  const unit = thermal?.unit ?? "m/s";
+  const magnitude = Math.hypot(...vector);
+  const probe = element("flow-probe", HTMLElement);
+  probe.dataset.magnitude = String(magnitude);
+  probe.dataset.unit = unit;
+  probe.dataset.x = String(vector[0]);
+  probe.dataset.y = String(vector[1]);
+  probe.dataset.z = String(vector[2]);
+  probe.textContent = temperature + " · " + number.format(magnitude) + " " + unit;
   const location = grid.cellCenterM(index);
   text(
     "flow-probe-coordinate",
@@ -193,7 +219,7 @@ function drawProbe(): void {
   );
   text(
     "flow-components",
-    velocity.map((v, i) => axisLabels[i] + " " + number.format(v) + " m/s").join(" · "),
+    vector.map((v, i) => axisLabels[i] + " " + number.format(v) + " " + unit).join(" · "),
   );
   const pressure = state.pressurePa;
   text(
@@ -204,8 +230,30 @@ function drawProbe(): void {
 
 function draw(): void {
   const maximum = maxDisplaySpeed(simulation.grid, state.velocity);
-  drawField(maximum);
-  drawProbe();
+  let rendered = false;
+  if (isThermalMode(mode.value)) {
+    try {
+      const diagnostics = simulation.thermalDiagnostics();
+      if (diagnostics.elapsedS !== state.elapsedS || diagnostics.boundaries !== state.boundaries) {
+        throw new Error("Diagnóstico térmico fuera del estado actual.");
+      }
+      const thermal = thermalLayer(diagnostics, mode.value);
+      if (!thermal) throw new RangeError("Gradiente de pared no disponible para k = 0.");
+      drawField(maximum, thermal);
+      drawProbe(thermal);
+      rendered = true;
+    } catch (reason) {
+      mode.value = "temperature";
+      running = false;
+      const warning = element("flow-diagnostic-error", HTMLElement);
+      warning.textContent = "Diagnóstico térmico no disponible. Simulación pausada · " + String(reason);
+      warning.hidden = false;
+    }
+  }
+  if (!rendered) {
+    drawField(maximum, null);
+    drawProbe(null);
+  }
   const complete = state.elapsedS === durationS;
   clock.dataset.seconds = String(state.elapsedS);
   clock.textContent = number.format(state.elapsedS) + " / " + durationS + " s";
@@ -272,9 +320,14 @@ run.addEventListener("click", () =>
   }),
 );
 planeInput.addEventListener("change", () => handle(configurePlane));
-for (const input of [layerInput, mode, scale, arrows]) {
+for (const input of [layerInput, scale, arrows]) {
   input.addEventListener("input", () => handle(() => {}));
 }
+mode.addEventListener("input", () =>
+  handle(() => {
+    element("flow-diagnostic-error", HTMLElement).hidden = true;
+  }),
+);
 function pixelIndex(fraction: number, length: number): number {
   return Math.min(length - 1, Math.max(0, Math.floor(fraction * length)));
 }

@@ -420,10 +420,14 @@ footer a {
   stroke-width: 1.8;
   filter: drop-shadow(0 0 1px white);
 }
-#flow-legend[data-mode="speed"] {
+#flow-legend[data-mode="speed"],
+#flow-legend[data-mode="gradient"],
+#flow-legend[data-mode="conduction"],
+#flow-legend[data-mode="advection"] {
   background: linear-gradient(90deg, #eff6f6, #175d80);
 }
-#flow-error {
+#flow-error,
+#flow-diagnostic-error {
   color: #a12727;
   font-size: 13px;
 }
@@ -453,7 +457,7 @@ footer a {
 }
 .boundary-readouts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 .boundary-readout {
@@ -486,4 +490,15 @@ footer a {
 #flow-boundary-net-power,
 #flow-boundary-net-energy {
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 780px) {
+  .boundary-readouts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 440px) {
+  .boundary-readouts {
+    grid-template-columns: 1fr;
+  }
 }
