@@ -1,7 +1,4 @@
-import type {
-  ConvectionSnapshot,
-  SealedConvectionSimulation,
-} from "../../simulation/src/index.js";
+import type { ConvectionSnapshot, SealedConvectionSimulation } from "../../simulation/src/index.js";
 
 const AXES = ["x", "y", "z"] as const;
 
