@@ -5,3 +5,5 @@ export {
 export { runDiffusionBenchmark } from "./diffusion-benchmark.js";
 
 export { runConvectionBenchmark } from "./convection-benchmark.js";
+
+export { runThermalBoundaryBenchmark } from "./thermal-boundary-benchmark.js";
