@@ -168,7 +168,7 @@ export function createSealedLimitedThermalAdvection(
         throw new RangeError("Invalid or unstable limited advection time step.");
       }
       const initial = low.step(field, 0).diagnostics;
-      let next = new Float64Array(field);
+      let next: Float64Array = new Float64Array(field);
       const stages: LimitedCorrectionDiagnostics[] = [];
       let lower = initial.minTemperatureK;
       let upper = initial.maxTemperatureK;
