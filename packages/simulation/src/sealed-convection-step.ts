@@ -2,6 +2,7 @@ import { ADIABATIC_THERMAL_BOUNDARIES, type ThermalBoundarySet } from "../../dom
 import type { SealedMacGrid } from "../../mesh/src/index.js";
 import {
   createSealedBuoyancy,
+  createSealedLimitedThermalAdvection,
   createSealedMomentumAdvection,
   createSealedThermalAdvection,
   createSealedViscosity,
@@ -12,6 +13,7 @@ import {
   type AdvectionDiagnostics,
   type BuoyancyDiagnostics,
   type BoundaryDiffusionDiagnostics,
+  type LimitedCorrectionDiagnostics,
   type MacFaceField,
   type MomentumAdvectionDiagnostics,
   type ProjectionDiagnostics,
@@ -21,7 +23,10 @@ import {
   type ViscosityDiagnostics,
 } from "../../physics/src/index.js";
 
+export type ThermalAdvectionScheme = "donor-cell" | "fct-ssprk2";
+
 export interface SealedConvectionOptions {
+  readonly thermalAdvectionScheme?: ThermalAdvectionScheme;
   readonly conductivityWmK: number;
   readonly viscosityM2S: number;
   readonly referenceTemperatureK: number;
@@ -36,6 +41,8 @@ export interface ConvectionStepDiagnostics {
   readonly buoyancy: BuoyancyDiagnostics;
   readonly projection: ProjectionDiagnostics;
   readonly thermalAdvection: AdvectionDiagnostics;
+  readonly thermalAdvectionScheme: ThermalAdvectionScheme;
+  readonly limitedCorrectionStages?: readonly LimitedCorrectionDiagnostics[];
   readonly diffusionRelativeEnergyError: number;
   readonly surfaceEnergyJ: SurfaceValues;
   readonly netBoundaryEnergyJ: number;
@@ -88,6 +95,12 @@ export function createConvectionStepper(
   options: SealedConvectionOptions,
   boundaries: ThermalBoundarySet = ADIABATIC_THERMAL_BOUNDARIES,
 ) {
+  const scheme = options.thermalAdvectionScheme === undefined
+    ? "donor-cell"
+    : options.thermalAdvectionScheme;
+  if (scheme !== "donor-cell" && scheme !== "fct-ssprk2") {
+    throw new RangeError("Unsupported thermal advection scheme.");
+  }
   const diffusion = createThermalBoundaryDiffusion(grid, options.conductivityWmK, boundaries);
   const viscosity = createSealedViscosity(grid, options.viscosityM2S, RHO);
   const buoyancy = createSealedBuoyancy(grid, {
@@ -97,6 +110,7 @@ export function createConvectionStepper(
     densityKgM3: RHO,
   });
   const configuration: SealedConvectionOptions = Object.freeze({
+    thermalAdvectionScheme: scheme,
     conductivityWmK: diffusion.conductivityWmK,
     viscosityM2S: viscosity.viscosityM2S,
     referenceTemperatureK: buoyancy.options.referenceTemperatureK,
@@ -149,7 +163,27 @@ export function createConvectionStepper(
       const nextMomentum = prepare(p.velocity);
       const capS = Math.min(thermal.maxAllowedStepS, nextMomentum.maxAllowedStepS);
       if (dtS > capS) return { accepted: false, capS, projection: p.diagnostics };
-      const a = thermal.step(state.temperatureK, dtS);
+      const limited = scheme === "fct-ssprk2"
+        ? createSealedLimitedThermalAdvection(grid, p.velocity).step(state.temperatureK, dtS)
+        : null;
+      const a = limited === null
+        ? thermal.step(state.temperatureK, dtS)
+        : {
+            temperatureK: limited.temperatureK,
+            diagnostics: Object.freeze({
+              dtS: limited.diagnostics.dtS,
+              maxCourant: limited.diagnostics.maxCourant,
+              maxDivergencePerS: thermal.maxDivergencePerS,
+              maxVolumeImbalanceFraction: dtS * thermal.maxDivergencePerS,
+              initialEnergyJ: limited.diagnostics.initialEnergyJ,
+              internalEnergyJ: limited.diagnostics.internalEnergyJ,
+              energyErrorJ: limited.diagnostics.internalEnergyJ - limited.diagnostics.initialEnergyJ,
+              relativeEnergyError: limited.diagnostics.relativeEnergyError,
+              minTemperatureK: limited.diagnostics.minTemperatureK,
+              maxTemperatureK: limited.diagnostics.maxTemperatureK,
+              boundaryThermalPowerW: 0 as const,
+            }),
+          };
       const t = diffusion.step(a.temperatureK, dtS);
       const source = buoyancy.acceleration(t.temperatureK);
       const maximum = maxComponent(p.velocity);
@@ -171,6 +205,8 @@ export function createConvectionStepper(
             buoyancy: b.diagnostics,
             projection: p.diagnostics,
             thermalAdvection: a.diagnostics,
+            thermalAdvectionScheme: scheme,
+            ...(limited === null ? {} : { limitedCorrectionStages: limited.diagnostics.stages }),
             diffusionRelativeEnergyError: t.relativeEnergyError,
             surfaceEnergyJ: t.surfaceEnergyJ,
             netBoundaryEnergyJ: t.netBoundaryEnergyJ,
