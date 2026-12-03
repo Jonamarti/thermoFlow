@@ -30,7 +30,7 @@ function averagedPolynomial(grid, b, c, d = 0) {
   const h = grid.spacingM[0];
   return Float64Array.from({ length: grid.cellCount }, (_, i) => {
     const x = (grid.cellCoordinates(i)[0] + 0.5) * h;
-    return 300 + b * x + c * (x ** 2 + h ** 2 / 12) + d * (x ** 3 + x * h ** 2 / 4);
+    return 300 + b * x + c * (x ** 2 + h ** 2 / 12) + d * (x ** 3 + (x * h ** 2) / 4);
   });
 }
 
@@ -60,8 +60,8 @@ test("quadratic wall reconstruction gives analytic signed powers on both isother
     },
   }).diagnose(t).surfacePowerW;
   const h = grid.spacingM[0];
-  near(actual.xMin, -conductivity * area * (3 + 4 * h / 3));
-  near(actual.xMax, conductivity * area * (11 - 4 * h / 3));
+  near(actual.xMin, -conductivity * area * (3 + (4 * h) / 3));
+  near(actual.xMax, conductivity * area * (11 - (4 * h) / 3));
   assert.notEqual(estimate.xMinW, actual.xMin);
   assert.notEqual(estimate.xMaxW, actual.xMax);
 });
