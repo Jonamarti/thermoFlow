@@ -189,7 +189,9 @@ function drawField(maximum: number, thermal: ThermalLayer | null): void {
           " Magnitud 3D y flechas proyectadas; promedio de caras MAC, no trayectorias."
       : "Componentes en el plano, promediadas de caras MAC; no trayectorias. Se omiten residuos ≤ 10⁻¹⁰ m/s.",
   );
-  canvas.setAttribute("aria-label", "Corte de " + (thermal?.label ?? mode.value));
+  const scalarLabel =
+    mode.value === "pressure" ? "presión" : mode.value === "speed" ? "velocidad" : "temperatura";
+  canvas.setAttribute("aria-label", "Corte de " + (thermal?.label ?? scalarLabel));
   const position = grid.originM[a.normal] + (layer + 0.5) * grid.spacingM[a.normal];
   text("flow-position", axisLabels[a.normal] + " = " + number.format(position) + " m");
   text("flow-orientation", axisLabels[a.horizontal] + " → " + axisLabels[a.vertical] + " ↑");
@@ -205,6 +207,7 @@ function drawProbe(thermal: ThermalLayer | null): void {
   const temperature = number.format(toCelsius(state.temperatureK[index]!)) + " °C";
   const unit = thermal?.unit ?? "m/s";
   const magnitude = Math.hypot(...vector);
+  if (!Number.isFinite(magnitude)) throw new RangeError("Invalid probe magnitude.");
   const probe = element("flow-probe", HTMLElement);
   probe.dataset.magnitude = String(magnitude);
   probe.dataset.unit = unit;

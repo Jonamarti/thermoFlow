@@ -42,6 +42,7 @@ test(
       assert.ok((await speed()) > 0.1);
       assert.ok((await vectors()) > 0);
       const before = await speed();
+      await mkdir("artifacts", { recursive: true });
       await page.locator("#flow-mode").selectOption("advection");
       assert.match(await page.locator("#flow-high").textContent(), /W\/m²/);
       assert.ok((await vectors()) > 0);
@@ -52,7 +53,6 @@ test(
         fullPage: true,
       });
       await page.locator("#flow-mode").selectOption("temperature");
-      await mkdir("artifacts", { recursive: true });
       await page.screenshot({
         path: "artifacts/convection-temperature-desktop.png",
         fullPage: true,

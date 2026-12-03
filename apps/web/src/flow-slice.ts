@@ -48,10 +48,12 @@ export function vectorSlice(
     for (let column = 0; column < columns; column++) {
       const cell = sliceCell(grid, plane, layer, column, row);
       const vector = cellVector(grid, field, cell);
+      const magnitude = Math.hypot(...vector);
+      if (!Number.isFinite(magnitude)) throw new RangeError("Invalid display magnitude.");
       samples.push({
         index: grid.cellIndex(...cell),
         vector,
-        magnitude: Math.hypot(...vector),
+        magnitude,
         xM: (column + 0.5) * grid.spacingM[axes.horizontal],
         yM: (row + 0.5) * grid.spacingM[axes.vertical],
       });
