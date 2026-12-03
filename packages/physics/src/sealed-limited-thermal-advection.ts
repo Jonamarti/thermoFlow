@@ -67,7 +67,7 @@ function verify(
   return relative;
 }
 
-/** Experimental frozen-carrier FCT/SSPRK2. Not selected by the coupled solver. */
+/** Experimental frozen-carrier FCT/SSPRK2, selected only by explicit opt-in. */
 export function createSealedLimitedThermalAdvection(
   grid: SealedMacGrid,
   velocity: MacFaceField,
