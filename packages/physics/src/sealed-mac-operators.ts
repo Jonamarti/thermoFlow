@@ -88,8 +88,39 @@ export function createSealedMacOperators(grid: SealedMacGrid): SealedMacOperator
     return result;
   }
 
+  // Geometry is immutable. Cache only the interior cell pairs, in the original
+  // face traversal order, for the lifetime of this operator (one pressure solve).
+  // Lazily allocate: gradient/divergence-only callers never need this cache.
+  let interiorPairs: readonly Int32Array[] | undefined;
+  function collectPairs(axis: Axis): Int32Array {
+    const pairs = new Int32Array(2 * grid.faceCounts[axis]);
+    let length = 0;
+    for (let i = 0; i < grid.faceCounts[axis]; i++) {
+      const { minusCell: m, plusCell: p } = grid.faceInfo(axis, i);
+      if (m === null || p === null) continue;
+      pairs[length++] = m;
+      pairs[length++] = p;
+    }
+    return pairs.subarray(0, length);
+  }
+
   function negativeLaplacian(scalar: Float64Array): Float64Array {
-    const result = divergence(gradient(scalar));
+    validateArray(scalar, grid.cellCount);
+    interiorPairs ??= AXES.map(collectPairs);
+    const topology = interiorPairs;
+    const result = new Float64Array(grid.cellCount);
+    for (const [normal, pairs] of topology.entries()) {
+      const distance = grid.spacingM[normal]!;
+      for (let i = 0; i < pairs.length; i += 2) {
+        const m = pairs[i]!;
+        const p = pairs[i + 1]!;
+        // Preserve the two divisions and each addition from D(G(scalar)).
+        const normalGradient = finite((scalar[p]! - scalar[m]!) / distance);
+        const fluxPerVolume = finite(normalGradient / distance);
+        result[m] = finite(result[m]! + fluxPerVolume);
+        result[p] = finite(result[p]! - fluxPerVolume);
+      }
+    }
     for (let i = 0; i < result.length; i++) result[i] = finite(-result[i]!);
     return result;
   }
