@@ -84,6 +84,54 @@ test(
         fullPage: true,
       });
       assert.equal(await page.locator("#flow-error").isHidden(), true);
+      // A boundary command changes only the boundary state, not the physical clock.
+      await page.locator("#flow-case").selectOption("uniform");
+      await page.locator("#flow-boundary-surface").selectOption("floor");
+      await page.locator("#flow-boundary-kind").selectOption("flux");
+      await page.locator("#flow-boundary-value").fill("50");
+      await page.locator("#flow-boundary-apply").click();
+      const netPower = page.locator("#flow-boundary-net-power");
+      const netEnergy = page.locator("#flow-boundary-net-energy");
+      const value = async (node) => Number(await node.getAttribute("data-value"));
+      assert.equal(await seconds(), 0);
+      assert.ok(Math.abs((await value(netPower)) - 600) < 1e-8);
+      assert.equal(await value(netEnergy), 0);
+      await page.locator("#flow-step").click();
+      assert.equal(await seconds(), 0.25);
+      assert.ok(Math.abs((await value(netEnergy)) - 150) < 1e-8);
+      const oldSpeed = await speed();
+      await page.locator("#flow-boundary-surface").selectOption("ceiling");
+      await page.locator("#flow-boundary-kind").selectOption("flux");
+      await page.locator("#flow-boundary-value").fill("-10");
+      await page.locator("#flow-boundary-apply").click();
+      assert.equal(await seconds(), 0.25);
+      assert.equal(await speed(), oldSpeed);
+      assert.ok(Math.abs((await value(netPower)) - 480) < 1e-8);
+      assert.ok(Math.abs((await value(netEnergy)) - 150) < 1e-8);
+      await page.locator("#flow-boundary-kind").selectOption("exchange");
+      await page.locator("#flow-boundary-coefficient").fill("-1");
+      await page.locator("#flow-boundary-apply").click();
+      assert.equal(await page.locator("#flow-boundary-error").isVisible(), true);
+      assert.ok(Math.abs((await value(netPower)) - 480) < 1e-8);
+      assert.equal(await seconds(), 0.25);
+      await page.locator("#flow-reset").click();
+      assert.equal(await seconds(), 0);
+      assert.equal(await value(netEnergy), 0);
+      assert.ok(Math.abs((await value(netPower)) - 480) < 1e-8);
+      await page.locator("#flow-step").click();
+      assert.ok(Math.abs((await value(netEnergy)) - 120) < 1e-8);
+      assert.equal(await page.locator("#flow-boundary-error").isHidden(), true);
+      assert.equal(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        true,
+      );
+      await page.screenshot({ path: "artifacts/convection-boundaries-mobile.png", fullPage: true });
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.screenshot({ path: "artifacts/convection-boundaries-desktop.png", fullPage: true });
+      await page.locator("#flow-case").selectOption("lateral");
+      assert.equal(await seconds(), 0);
+      assert.equal(await value(netPower), 0);
+      assert.equal(await value(netEnergy), 0);
       assert.deepEqual(errors, []);
     } finally {
       await browser?.close();
