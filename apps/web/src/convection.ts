@@ -1,6 +1,7 @@
 import { toCelsius } from "../../../packages/domain/src/index.js";
 import { createSealedConvectionCosineCase } from "../../../packages/simulation/src/index.js";
 import { getTemplate } from "../../../packages/templates/src/index.js";
+import { bindBoundaryPanel } from "./boundary-panel.js";
 import { arrowDelta, cellVelocity, flowSlice, maxDisplaySpeed } from "./flow-slice.js";
 import { sliceAxes, sliceCell, temperatureColor, type SlicePlane } from "./thermal-slice.js";
 
@@ -48,6 +49,14 @@ let plane: SlicePlane = "xz";
 let column = 0;
 let row = 0;
 let running = false;
+const boundaryPanel = bindBoundaryPanel(
+  () => state,
+  (next) => {
+    simulation.setThermalBoundaries(next);
+    state = simulation.snapshot();
+    draw();
+  },
+);
 
 function newCase() {
   const value = initial.value;
@@ -215,6 +224,7 @@ function draw(): void {
   );
   text("flow-dt", last ? number.format(last.dtS) + " s" : "—");
   text("flow-steps", String(state.work.accepted));
+  boundaryPanel.render(state);
 }
 
 function handle(operation: () => void): void {
@@ -238,13 +248,22 @@ function advance(): void {
 }
 
 function reset(): void {
+  simulation.reset();
+  state = simulation.snapshot();
+  running = false;
+  configurePlane();
+  boundaryPanel.syncEditor();
+}
+
+function changeCase(): void {
   simulation = newCase();
   state = simulation.snapshot();
   running = false;
   configurePlane();
+  boundaryPanel.syncEditor();
 }
 
-initial.addEventListener("change", () => handle(reset));
+initial.addEventListener("change", () => handle(changeCase));
 element("flow-reset", HTMLButtonElement).addEventListener("click", () => handle(reset));
 step.addEventListener("click", () => handle(advance));
 run.addEventListener("click", () =>
