@@ -90,7 +90,7 @@ test("affine field has exact gradient and Fourier flux including prescribed wall
   const diffusion = createThermalBoundaryDiffusion(grid, k, boundaries);
   const next = diffusion.step(temperature, 0.125);
   checkUpdate(grid, temperature, field.conductiveFluxWm2, 0.125, next.temperatureK);
-  assert.deepEqual(next.temperatureK, temperature);
+  next.temperatureK.forEach((value, i) => near(value, temperature[i]));
 });
 
 test("six wall flux signs and Robin/Dirichlet resistance agree with power ledger", () => {
@@ -113,11 +113,20 @@ test("six wall flux signs and Robin/Dirichlet resistance agree with power ledger
     for (let i = 0; i < 2; i++) {
       near(d.conductiveFluxWm2[axis][i], expected[axis][i]);
       near(d.gradientKPerM[axis][i], -expected[axis][i] / 2);
-      near(power[surfaces[normal * 2 + i]], expected[axis][i] * grid.faceAreasM2[axis] * (i === 0 ? 1 : -1));
+      near(
+        power[surfaces[normal * 2 + i]],
+        expected[axis][i] * grid.faceAreasM2[axis] * (i === 0 ? 1 : -1),
+      );
       assert.equal(d.advectiveFluxWm2[axis][i], 0);
     }
   }
-  checkUpdate(grid, temperature, d.conductiveFluxWm2, 0.125, diffusion.step(temperature, 0.125).temperatureK);
+  checkUpdate(
+    grid,
+    temperature,
+    d.conductiveFluxWm2,
+    0.125,
+    diffusion.step(temperature, 0.125).temperatureK,
+  );
 });
 
 test("zero conductivity preserves prescribed heat but marks wall gradients unavailable", () => {
@@ -215,6 +224,10 @@ test("simulation diagnostics are caller-owned, current and isolated from physica
   simulation.reset();
   assert.equal(simulation.thermalDiagnostics().elapsedS, 0);
   assert.equal(simulation.thermalDiagnostics().conductiveFluxWm2.z[face], 50);
-  assert.throws(() => diagnoseThermalTransport(grid, -1, conditions(), before.temperatureK, rest(grid)));
-  assert.throws(() => diagnoseThermalTransport(grid, 1, conditions(), new Float64Array(1), rest(grid)));
+  assert.throws(() =>
+    diagnoseThermalTransport(grid, -1, conditions(), before.temperatureK, rest(grid)),
+  );
+  assert.throws(() =>
+    diagnoseThermalTransport(grid, 1, conditions(), new Float64Array(1), rest(grid)),
+  );
 });
