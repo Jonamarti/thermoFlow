@@ -45,7 +45,9 @@ const thermalRows = thermal.cases.flatMap((c) =>
     ...row,
     profileK: profileK.join(";"),
     ...Object.fromEntries(Object.entries(surfacePowerW).map(([s, value]) => [s + "PowerW", value])),
-    ...Object.fromEntries(Object.entries(surfaceEnergyJ).map(([s, value]) => [s + "EnergyJ", value])),
+    ...Object.fromEntries(
+      Object.entries(surfaceEnergyJ).map(([s, value]) => [s + "EnergyJ", value]),
+    ),
   })),
 );
 const thermalColumns = Object.keys(thermalRows[0]);
