@@ -174,7 +174,7 @@ test("cosine cell averages give second-order gradient convergence", (t) => {
   for (const n of [4, 8, 16]) {
     const { grid } = box(1, 1, 1, 1 / n);
     const angle = Math.PI / (2 * n);
-    const amplitude = 5 * Math.sin(angle) / angle;
+    const amplitude = (5 * Math.sin(angle)) / angle;
     const field = Float64Array.from(
       { length: grid.cellCount },
       (_, i) => 300 + amplitude * Math.cos(Math.PI * grid.cellCenterM(i)[0]),
