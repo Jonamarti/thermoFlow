@@ -117,7 +117,9 @@ function initialField(plan: Plan): Float64Array {
     const x = ((i % nx!) + 0.5) / nx!;
     const z = (Math.floor(i / (nx! * ny!)) + 0.5) / nz!;
     const slope = plan.profile === "stable" ? 1 : -1;
-    return REFERENCE + slope * 20 * (z - 0.5) + 0.05 * Math.cos(Math.PI * x) * Math.sin(Math.PI * z);
+    return (
+      REFERENCE + slope * 20 * (z - 0.5) + 0.05 * Math.cos(Math.PI * x) * Math.sin(Math.PI * z)
+    );
   });
 }
 
