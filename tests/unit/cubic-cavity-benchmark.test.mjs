@@ -26,6 +26,11 @@ test("cubic reference pilot uses similarity scales and does not claim steady val
   assert.ok(Math.abs(report.rows[0].reconstructedNusseltCold - 1) <= 1e-10);
   assert.ok(Math.abs(report.rows[0].reconstructedNusseltHot - 1) <= 1e-10);
   assert.ok(Number.isFinite(report.final.reconstructedNusseltCold));
+  assert.equal(report.rows[0].maxNumericalDiffusivityM2S, 0);
+  assert.equal(report.rows[0].numericalInteriorDissipationK2M3S, 0);
+  assert.ok(report.final.numericalInteriorDissipationK2M3S > 0);
+  assert.ok(report.final.molecularInteriorDissipationK2M3S > 0);
+  assert.ok(report.final.numericalToMolecularDissipation > 0);
   assert.equal(
     report.reconstructedNusseltColdRelativeDiscrepancy,
     (report.final.reconstructedNusseltCold - report.reference.nusselt) / report.reference.nusselt,
