@@ -106,7 +106,12 @@ test("real accepted circulation is display-only, rest has no lines in any plane"
     5,
   );
   for (const plane of ["xy", "xz", "yz"]) {
-    const sampler = createSliceVelocitySampler(simulation.grid, simulation.snapshot().velocity, plane, 0);
+    const sampler = createSliceVelocitySampler(
+      simulation.grid,
+      simulation.snapshot().velocity,
+      plane,
+      0,
+    );
     assert.deepEqual(sliceStreamlines(sampler), []);
   }
   simulation.advanceTo(0.25);

@@ -257,9 +257,7 @@ function drawStreamlines(): void {
     );
     const curves = sliceStreamlines(sampler);
     const paths = curves.map((curve) =>
-      curve
-        .map(([x, y], i) => (i === 0 ? "M" : "L") + x + " " + (sampler.heightM - y))
-        .join(" "),
+      curve.map(([x, y], i) => (i === 0 ? "M" : "L") + x + " " + (sampler.heightM - y)).join(" "),
     );
     linePath.setAttribute("d", paths.join(" "));
     overlay.setAttribute("data-streamlines", String(curves.length));
