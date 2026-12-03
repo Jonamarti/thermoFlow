@@ -249,7 +249,8 @@ function draw(): void {
       mode.value = "temperature";
       running = false;
       const warning = element("flow-diagnostic-error", HTMLElement);
-      warning.textContent = "Diagnóstico térmico no disponible. Simulación pausada · " + String(reason);
+      warning.textContent =
+        "Diagnóstico térmico no disponible. Simulación pausada · " + String(reason);
       warning.hidden = false;
     }
   }

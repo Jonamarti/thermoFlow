@@ -36,7 +36,8 @@ export function thermalLayer(
         label: "Flujo conductivo y de frontera",
         unit: "W/m²",
         fixedHigh: 100,
-        explanation: "Las flechas muestran el transporte conductivo y el calor impuesto en paredes.",
+        explanation:
+          "Las flechas muestran el transporte conductivo y el calor impuesto en paredes.",
       };
     case "advection":
       return {
