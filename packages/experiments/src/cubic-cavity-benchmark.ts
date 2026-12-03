@@ -38,8 +38,12 @@ export interface CubicCavityConfig {
 }
 
 function checkConfig(config: CubicCavityConfig) {
-  const { rayleigh, cellsPerAxis: n, stepsPerDiffusionTime: steps, durationDiffusionTimes: duration } =
-    config;
+  const {
+    rayleigh,
+    cellsPerAxis: n,
+    stepsPerDiffusionTime: steps,
+    durationDiffusionTimes: duration,
+  } = config;
   if (rayleigh !== 1000 && rayleigh !== 10000) throw new RangeError("Unsupported Rayleigh number.");
   if (n !== 4 && n !== 8 && n !== 16) throw new RangeError("Unsupported cavity mesh.");
   if (!Number.isInteger(steps) || steps < 256 || steps > 8192 || (steps & (steps - 1)) !== 0) {

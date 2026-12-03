@@ -5,7 +5,9 @@ import { runCubicCavityBenchmark } from "../dist/packages/experiments/src/index.
 
 const args = process.argv.slice(2);
 if (args.length !== 4) {
-  throw new Error("Usage: npm run experiment:cavity -- <Ra> <n> <stepsPerDiffusionTime> <duration>");
+  throw new Error(
+    "Usage: npm run experiment:cavity -- <Ra> <n> <stepsPerDiffusionTime> <duration>",
+  );
 }
 const [rayleigh, cellsPerAxis, stepsPerDiffusionTime, durationDiffusionTimes] = args.map(Number);
 const sha = process.env.GITHUB_SHA ?? "local";
