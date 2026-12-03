@@ -217,6 +217,83 @@ test(
       assert.equal(await page.locator("#flow-diagnostic-error").isHidden(), true);
       assert.equal(await value(netPower), 0);
       assert.equal(await value(netEnergy), 0);
+      // Temporal tracers consume accepted physical snapshots, not view changes.
+      await page.locator("#flow-mode").selectOption("temperature");
+      await page.locator("#flow-plane").selectOption("xz");
+      const tracerToggle = page.locator("#flow-tracers");
+      const tracerPause = page.locator("#flow-tracer-pause");
+      const tracerReset = page.locator("#flow-tracer-reset");
+      const tracerGroup = page.locator("#flow-tracer-points");
+      const positions = () => tracerGroup.getAttribute("data-positions");
+      const sampledTime = () => tracerGroup.getAttribute("data-sample-time");
+      const seedPositions = await positions();
+      assert.equal(JSON.parse(seedPositions).length, 36);
+      assert.equal(await sampledTime(), "0");
+      assert.equal(await tracerGroup.locator("circle").count(), 0);
+      await tracerToggle.check();
+      assert.ok((await tracerGroup.locator("circle").count()) > 0);
+      await page.locator("#flow-step").click();
+      const moved = await positions();
+      assert.notEqual(moved, seedPositions);
+      assert.equal(await sampledTime(), "0.25");
+      await tracerPause.click();
+      await page.locator("#flow-step").click();
+      assert.equal(await seconds(), 0.5);
+      assert.equal(await positions(), moved);
+      assert.equal(await sampledTime(), "0.25");
+      await tracerPause.click();
+      assert.equal(await positions(), moved);
+      await page.locator("#flow-step").click();
+      assert.equal(await seconds(), 0.75);
+      assert.equal(await sampledTime(), "0.75");
+      assert.notEqual(await positions(), moved);
+      const beforeView = await positions();
+      const beforeSpeed = await speed();
+      await page.locator("#flow-plane").selectOption("xy");
+      assert.equal(await positions(), beforeView);
+      await page.locator("#flow-mode").selectOption("conduction");
+      assert.equal(await tracerToggle.isDisabled(), true);
+      assert.equal(await tracerGroup.locator("circle").count(), 0);
+      await page.locator("#flow-mode").selectOption("temperature");
+      assert.equal(await tracerToggle.isEnabled(), true);
+      assert.equal(await positions(), beforeView);
+      assert.equal(await seconds(), 0.75);
+      assert.equal(await speed(), beforeSpeed);
+      await tracerToggle.uncheck();
+      assert.equal(await tracerGroup.locator("circle").count(), 0);
+      await page.locator("#flow-step").click();
+      assert.equal(await seconds(), 1);
+      assert.notEqual(await positions(), beforeView);
+      await tracerToggle.check();
+      await tracerReset.click();
+      assert.equal(await positions(), seedPositions);
+      assert.equal(await sampledTime(), "1");
+      assert.equal(await seconds(), 1);
+      await page.locator("#flow-plane").selectOption("xz");
+      for (let i = 0; i < 4; i++) await page.locator("#flow-step").click();
+      assert.equal(await seconds(), 2);
+      assert.notEqual(await positions(), seedPositions);
+      await page.screenshot({
+        path: "artifacts/convection-tracers-desktop.png",
+        fullPage: true,
+      });
+      await page.setViewportSize({ width: 390, height: 844 });
+      assert.equal(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        true,
+      );
+      await page.screenshot({
+        path: "artifacts/convection-tracers-mobile.png",
+        fullPage: true,
+      });
+      await page.locator("#flow-case").selectOption("no-gravity");
+      assert.equal(await positions(), seedPositions);
+      await page.locator("#flow-step").click();
+      assert.equal(await positions(), seedPositions);
+      await page.locator("#flow-reset").click();
+      assert.equal(await sampledTime(), "0");
+      assert.equal(await seconds(), 0);
+      assert.equal(await positions(), seedPositions);
       assert.deepEqual(errors, []);
     } finally {
       await browser?.close();

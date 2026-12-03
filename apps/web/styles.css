@@ -426,6 +426,23 @@ footer a {
   stroke-dasharray: 4 2;
   opacity: 0.95;
 }
+#flow-tracer-points circle {
+  fill: #ffda68;
+  stroke: #162833;
+  stroke-width: 1.2;
+}
+.tracer-controls {
+  margin: 8px 0 12px;
+}
+.tracer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tracer-actions button {
+  font-size: 13px;
+  padding: 7px 10px;
+}
 #flow-legend[data-mode="speed"],
 #flow-legend[data-mode="gradient"],
 #flow-legend[data-mode="conduction"],

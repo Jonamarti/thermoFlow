@@ -27,11 +27,12 @@
         </div>
         <label class="flow-check"><input id="flow-streamlines" type="checkbox"> Líneas de corriente del aire en el corte</label>
         <p id="flow-streamline-note" class="cutaway" aria-live="polite"></p>
+        <div class="tracer-controls"><label class="flow-check"><input id="flow-tracers" type="checkbox"> Trazadores temporales del aire</label><div class="tracer-actions"><button id="flow-tracer-pause" type="button" aria-pressed="false">Pausar trazadores</button><button id="flow-tracer-reset" type="button">Reiniciar trazadores</button></div><p id="flow-tracer-status" class="cutaway" aria-live="polite"></p></div>
         <label for="flow-layer">Posición del corte <output id="flow-position"></output></label>
         <input id="flow-layer" type="range" min="0" max="4" step="1" value="2">
         <div class="raster-frame"><div class="raster-wrap" id="flow-raster">
           <canvas id="flow-canvas" role="img" aria-label="Corte del campo calculado"></canvas>
-          <svg id="flow-arrows" preserveAspectRatio="none" aria-hidden="true"><path id="flow-streamline-path" fill="none" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/><path id="flow-arrow-path" fill="none" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg id="flow-arrows" preserveAspectRatio="none" aria-hidden="true"><path id="flow-streamline-path" fill="none" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/><path id="flow-arrow-path" fill="none" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/><g id="flow-tracer-points"/></svg>
           <div id="probe-marker" aria-hidden="true"></div>
         </div></div>
         <div id="flow-legend" class="legend-bar" aria-hidden="true"></div>

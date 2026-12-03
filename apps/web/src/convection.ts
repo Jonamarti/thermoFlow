@@ -12,6 +12,7 @@ import {
 import { createSliceVelocitySampler, sliceStreamlines } from "./slice-streamlines.js";
 import { isThermalMode, thermalLayer, type ThermalLayer } from "./thermal-display.js";
 import { sliceAxes, sliceCell, temperatureColor, type SlicePlane } from "./thermal-slice.js";
+import { bindTracerPanel } from "./tracer-panel.js";
 
 function element<T extends HTMLElement>(id: string, type: { new (): T }): T {
   const found = document.getElementById(id);
@@ -48,7 +49,10 @@ const error = element("flow-error", HTMLElement);
 const svg = document.getElementById("flow-arrows");
 const path = document.getElementById("flow-arrow-path");
 const streamlinePath = document.getElementById("flow-streamline-path");
-if (!svg || !path || !streamlinePath) throw new Error("Missing vector overlay.");
+const tracerGroup = document.getElementById("flow-tracer-points");
+if (!svg || !path || !streamlinePath || !(tracerGroup instanceof SVGGElement)) {
+  throw new Error("Missing vector overlay.");
+}
 const overlay = svg;
 const arrowPath = path;
 const linePath = streamlinePath;
@@ -60,6 +64,16 @@ let plane: SlicePlane = "xz";
 let column = 0;
 let row = 0;
 let running = false;
+const tracerVisibility = element("flow-tracers", HTMLInputElement);
+const tracerPause = element("flow-tracer-pause", HTMLButtonElement);
+const tracerReset = element("flow-tracer-reset", HTMLButtonElement);
+const tracerPanel = bindTracerPanel(
+  tracerVisibility,
+  tracerPause,
+  tracerGroup,
+  element("flow-tracer-status", HTMLElement),
+);
+tracerPanel.reset(simulation.grid, state.elapsedS);
 const boundaryPanel = bindBoundaryPanel(
   () => state,
   (next) => {
@@ -294,6 +308,7 @@ function draw(): void {
     drawProbe(null);
   }
   drawStreamlines();
+  tracerPanel.render(simulation.grid, plane, layerInput.valueAsNumber, isThermalMode(mode.value));
   const complete = state.elapsedS === durationS;
   clock.dataset.seconds = String(state.elapsedS);
   clock.textContent = number.format(state.elapsedS) + " / " + durationS + " s";
@@ -330,14 +345,17 @@ function handle(operation: () => void): void {
 }
 
 function advance(): void {
+  const previous = state;
   simulation.advanceTo(Math.min(durationS, state.elapsedS + stepS));
   state = simulation.snapshot();
+  tracerPanel.advance(simulation.grid, previous, state);
   if (state.elapsedS === durationS) running = false;
 }
 
 function reset(): void {
   simulation.reset();
   state = simulation.snapshot();
+  tracerPanel.reset(simulation.grid, state.elapsedS);
   running = false;
   configurePlane();
   boundaryPanel.syncEditor();
@@ -346,6 +364,7 @@ function reset(): void {
 function changeCase(): void {
   simulation = newCase();
   state = simulation.snapshot();
+  tracerPanel.reset(simulation.grid, state.elapsedS);
   running = false;
   configurePlane();
   boundaryPanel.syncEditor();
@@ -360,7 +379,11 @@ run.addEventListener("click", () =>
   }),
 );
 planeInput.addEventListener("change", () => handle(configurePlane));
-for (const input of [layerInput, scale, arrows, streamlines]) {
+tracerPause.addEventListener("click", () => handle(() => tracerPanel.togglePause()));
+tracerReset.addEventListener("click", () =>
+  handle(() => tracerPanel.reset(simulation.grid, state.elapsedS)),
+);
+for (const input of [layerInput, scale, arrows, streamlines, tracerVisibility]) {
   input.addEventListener("input", () => handle(() => {}));
 }
 mode.addEventListener("input", () =>
