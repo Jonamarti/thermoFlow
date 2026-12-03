@@ -1,6 +1,7 @@
 import {
   inspectBuilding,
   inspectScenario,
+  inspectThermalBoundaries,
   kelvin,
   THERMAL_SURFACES,
   type ThermalBoundarySet,
@@ -172,7 +173,11 @@ export class SealedConvectionSimulation {
   }
 
   setThermalBoundaries(boundaries: ThermalBoundarySet): void {
-    const stepper = createConvectionStepper(this.grid, this.#stepper.configuration, boundaries);
+    const stepper = createConvectionStepper(
+      this.grid,
+      this.#stepper.configuration,
+      inspectThermalBoundaries(boundaries),
+    );
     const thermal = stepper.diagnoseThermal(this.#state.temperatureK);
     this.#stepper = stepper;
     this.#state = { ...this.#state, thermal };
