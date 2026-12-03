@@ -1,4 +1,10 @@
-import { inspectBuilding, inspectScenario, kelvin, THERMAL_SURFACES, type ThermalBoundarySet } from "../../domain/src/index.js";
+import {
+  inspectBuilding,
+  inspectScenario,
+  kelvin,
+  THERMAL_SURFACES,
+  type ThermalBoundarySet,
+} from "../../domain/src/index.js";
 import { createSealedMacGrid, type SealedMacGrid } from "../../mesh/src/index.js";
 import {
   createSealedMacOperators,
@@ -111,7 +117,7 @@ function chooseStep(remaining: number, cap: number): number {
   return dt;
 }
 
-/** Bounded, transactional CPU Float64 clock for a closed adiabatic room. */
+/** Bounded, transactional CPU Float64 clock for a closed impermeable room. */
 export class SealedConvectionSimulation {
   readonly #grid: SealedMacGrid;
   #stepper: ReturnType<typeof createConvectionStepper>;
