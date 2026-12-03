@@ -108,7 +108,10 @@ test("rest, uniform states, invalid inputs and CFL use explicit reference safegu
   assert.deepEqual(op.step(initial, 0).temperatureK, initial);
   const uniform = new Float64Array(4).fill(300);
   assert.deepEqual(op.step(uniform, 0.25).temperatureK, uniform);
-  const rest = createSealedLimitedThermalAdvection(grid, createSealedMacOperators(grid).zeroFaceField());
+  const rest = createSealedLimitedThermalAdvection(
+    grid,
+    createSealedMacOperators(grid).zeroFaceField(),
+  );
   assert.deepEqual(rest.step(initial, 100).temperatureK, initial);
   for (const dt of [-1, NaN, Infinity, 1.01]) assert.throws(() => op.step(initial, dt));
   assert.throws(() => op.step(new Float64Array(1), 0.25));
@@ -158,7 +161,9 @@ test("stationary manufactured streamfunction is preserved rather than numericall
   });
   const result = evolve(createSealedLimitedThermalAdvection(grid, u), field, n, 0.1 / n);
   assert.ok(rms(result.field, field) <= 1e-10);
-  assert.ok(rms(evolve(createSealedThermalAdvection(grid, u), field, n, 0.1 / n).field, field) > 0.1);
+  assert.ok(
+    rms(evolve(createSealedThermalAdvection(grid, u), field, n, 0.1 / n).field, field) > 0.1,
+  );
 });
 
 const nodes = [-0.8611363115940526, -0.3399810435848563, 0.3399810435848563, 0.8611363115940526];
@@ -210,6 +215,12 @@ test("smooth rotating compact temperature perturbation improves joint refinement
   const ratios = [errors[0] / errors[1], errors[1] / errors[2]];
   for (const ratio of ratios) assert.ok(ratio >= 2.5);
   t.diagnostic(
-    JSON.stringify({ kind: "limited-advection-rotation", errors, donorErrors, ratios, limitedFaces }),
+    JSON.stringify({
+      kind: "limited-advection-rotation",
+      errors,
+      donorErrors,
+      ratios,
+      limitedFaces,
+    }),
   );
 });
