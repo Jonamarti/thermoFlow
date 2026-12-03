@@ -43,6 +43,16 @@ test(
       assert.ok((await vectors()) > 0);
       const before = await speed();
       await mkdir("artifacts", { recursive: true });
+      await page.locator("#flow-mode").selectOption("advection");
+      assert.match(await page.locator("#flow-high").textContent(), /W\/m²/);
+      assert.ok((await vectors()) > 0);
+      assert.equal(await seconds(), 2);
+      assert.equal(await speed(), before);
+      await page.screenshot({
+        path: "artifacts/convection-advection-desktop.png",
+        fullPage: true,
+      });
+      await page.locator("#flow-mode").selectOption("temperature");
       await page.screenshot({
         path: "artifacts/convection-temperature-desktop.png",
         fullPage: true,
@@ -84,8 +94,15 @@ test(
         fullPage: true,
       });
       assert.equal(await page.locator("#flow-error").isHidden(), true);
-      // A boundary command changes only the boundary state, not the physical clock.
+      // Uniform rest and wall heat diagnostics are computed at the current accepted time.
       await page.locator("#flow-case").selectOption("uniform");
+      await page.locator("#flow-mode").selectOption("gradient");
+      assert.equal(await vectors(), 0);
+      assert.match(await page.locator("#flow-high").textContent(), /K\/m/);
+      await page.locator("#flow-mode").selectOption("advection");
+      assert.equal(await vectors(), 0);
+      assert.equal(await seconds(), 0);
+      await page.locator("#flow-mode").selectOption("conduction");
       await page.locator("#flow-boundary-surface").selectOption("floor");
       await page.locator("#flow-boundary-kind").selectOption("flux");
       await page.locator("#flow-boundary-value").fill("50");
@@ -96,7 +113,31 @@ test(
       assert.equal(await seconds(), 0);
       assert.ok(Math.abs((await value(netPower)) - 600) < 1e-8);
       assert.equal(await value(netEnergy), 0);
+      const canvas = page.locator("#flow-canvas");
+      const rect = await canvas.boundingBox();
+      await canvas.click({ position: { x: rect.width / 12, y: (7 * rect.height) / 8 } });
+      const probe = page.locator("#flow-probe");
+      const probeZ = async () => Number(await probe.getAttribute("data-z"));
+      assert.ok(Math.abs((await probeZ()) - 25) < 1e-10);
+      assert.equal(await probe.getAttribute("data-unit"), "W/m²");
+      assert.ok((await vectors()) > 0);
+      await page.locator("#flow-mode").selectOption("gradient");
+      assert.ok(Math.abs((await probeZ()) + 25 / 8.616) < 1e-10);
+      assert.equal(await probe.getAttribute("data-unit"), "K/m");
+      assert.match(await page.locator("#flow-high").textContent(), /10 K\/m/);
+      assert.equal(await seconds(), 0);
+      assert.equal(await value(netEnergy), 0);
+      assert.equal(await page.locator('#flow-mode option[value="pressure"]').isDisabled(), true);
+      await page.locator("#flow-overlay").uncheck();
+      assert.equal(await vectors(), 0);
+      await page.locator("#flow-overlay").check();
+      await page.locator("#flow-mode").selectOption("conduction");
+      await page.screenshot({
+        path: "artifacts/convection-conduction-mobile.png",
+        fullPage: true,
+      });
       await page.locator("#flow-step").click();
+      assert.notEqual(await probeZ(), 25);
       assert.equal(await seconds(), 0.25);
       assert.ok(Math.abs((await value(netEnergy)) - 150) < 1e-8);
       const oldSpeed = await speed();
@@ -132,7 +173,14 @@ test(
         fullPage: true,
       });
       await page.locator("#flow-case").selectOption("lateral");
+      await page.locator("#flow-mode").selectOption("gradient");
+      assert.ok((await vectors()) > 0);
       assert.equal(await seconds(), 0);
+      await page.screenshot({
+        path: "artifacts/convection-gradient-desktop.png",
+        fullPage: true,
+      });
+      assert.equal(await page.locator("#flow-diagnostic-error").isHidden(), true);
       assert.equal(await value(netPower), 0);
       assert.equal(await value(netEnergy), 0);
       assert.deepEqual(errors, []);

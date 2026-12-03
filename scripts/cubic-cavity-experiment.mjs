@@ -22,10 +22,17 @@ const report = {
   ...result,
   sha,
   node: process.version,
-  host: { platform: platform(), arch: arch(), release: release(), cpu: cpus()[0]?.model ?? "unknown" },
+  host: {
+    platform: platform(),
+    arch: arch(),
+    release: release(),
+    cpu: cpus()[0]?.model ?? "unknown",
+  },
   wallSeconds,
 };
-const stem = "artifacts/cavity-" + [rayleigh, cellsPerAxis, stepsPerDiffusionTime, durationDiffusionTimes].join("-");
+const stem =
+  "artifacts/cavity-" +
+  [rayleigh, cellsPerAxis, stepsPerDiffusionTime, durationDiffusionTimes].join("-");
 const columns = Object.keys(result.rows[0]);
 await mkdir("artifacts", { recursive: true });
 await writeFile(stem + ".json", JSON.stringify(report, null, 2) + "\n");

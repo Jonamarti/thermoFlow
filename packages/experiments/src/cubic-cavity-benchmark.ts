@@ -285,7 +285,6 @@ export function runCubicCavityBenchmark(input: CubicCavityConfig) {
       lengthM: H,
       densityKgM3: RHO,
       heatCapacityJKgK: CV,
-      referenceTemperatureK: T0,
       deltaTemperatureK: DELTA_T,
       diffusivityM2S: ALPHA,
       prandtl: PR,

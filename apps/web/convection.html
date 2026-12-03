@@ -20,10 +20,10 @@
       <section class="card spatial-view" aria-label="Campos calculados">
         <p class="eyebrow">CORTE DEL CAMPO 3D</p>
         <div class="spatial-selectors">
-          <div><label for="flow-mode">Capa</label><select id="flow-mode"><option value="temperature">Temperatura</option><option value="speed">Módulo de velocidad</option><option value="pressure" disabled>Presión de perturbación</option></select></div>
+          <div><label for="flow-mode">Capa</label><select id="flow-mode"><option value="temperature">Temperatura</option><option value="speed">Módulo de velocidad</option><option value="pressure" disabled>Presión de perturbación</option><option value="gradient">Gradiente de temperatura</option><option value="conduction">Flujo conductivo</option><option value="advection">Flujo advectivo de energía interna</option></select></div>
           <div><label for="flow-plane">Plano</label><select id="flow-plane"><option value="xz">XZ · altura</option><option value="xy">XY · planta</option><option value="yz">YZ · lateral</option></select></div>
           <div><label for="flow-scale">Escala</label><select id="flow-scale"><option value="auto">Automática · campo completo</option><option value="fixed">Fija · comparaciones</option></select></div>
-          <div><label for="flow-overlay">Vectores de velocidad</label><label class="flow-check"><input id="flow-overlay" type="checkbox" checked> Superponer flechas</label></div>
+          <div><label for="flow-overlay" id="flow-vector-label">Vectores de velocidad</label><label class="flow-check"><input id="flow-overlay" type="checkbox" checked> Superponer flechas</label></div>
         </div>
         <label for="flow-layer">Posición del corte <output id="flow-position"></output></label>
         <input id="flow-layer" type="range" min="0" max="4" step="1" value="2">
@@ -36,7 +36,7 @@
         <div class="legend-labels"><span id="flow-low"></span><span id="flow-high"></span></div>
         <p class="cutaway" id="flow-orientation"></p>
         <p class="cutaway" id="flow-vector-scale"></p>
-        <p class="cutaway">Flechas: componentes en el plano, promediadas de las caras MAC; longitud relativa a la escala, no trayectorias. Se omiten residuos ≤ 10⁻¹⁰ m/s. Pulsa una celda para consultar la sonda.</p>
+        <p class="cutaway" id="flow-vector-note"></p><p class="cutaway">Pulsa una celda para consultar la sonda.</p><p id="flow-diagnostic-error" role="alert" hidden></p>
         <p class="eyebrow">SONDA VIRTUAL</p>
         <p id="flow-probe-coordinate"></p>
         <h2 id="flow-probe"></h2>
