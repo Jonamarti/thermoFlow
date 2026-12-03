@@ -1,0 +1,15 @@
+# M03-B — Common-timestep cavity refinement (phase 2)
+
+Refs #4/#29/#17, #43 and #44. This campaign uses the optimized, numerically equivalent pressure operator integrated in main 0029c6f. It does not change the physical model, source reference, stopping criteria, existing baselines, tolerances or cell-step budget.
+
+## Prior evidence
+
+Paired n16 pilot on the same runner (CI 47121431014, artifact 15731532848): 221.256163277 s baseline versus 48.886243106 s candidate (4.52594x), with exact equality of serialized physical and work diagnostics. This is a one-pair measurement, not a statistical guarantee or proof of unrecorded field equality. Full n16 Ra1000, Pr=.71, dt*=1/4096, t*=1: 4096 requested/accepted/attempted, 414.326236771 s, steady-screening-only. Nu cold 1.0994863701047854 (+2.7557%), u 3.4128714033125167 (-3.6881%), v .1537429436975543 (-11.2902%), w 3.4396767309445955 (-2.9626%); relative energy error -5.3413e-15, zero mass exchange, final divergence 1.13657e-11/s. Artifact 15731692926. Nu and v remain outside the proposed engineering targets. The previous mixed-dt grid comparison does not establish a formal spatial order.
+
+## Controlled comparison
+
+Run n=4,8,16 at both dt*=1/4096 and 1/8192 to t*=1, with identical Ra=1000, Pr=.71, dimensional representation, initial state and boundary conditions. Repeating n16/4096 makes all six observations share the campaign SHA and solver version. Compare only runs with exactly matched requested/accepted/attempted step counts and the existing approximate-steady screening satisfied. Record signed reference errors and fixed-grid time-step changes in all four metrics. At each fixed time step compute coarse-to-middle and middle-to-fine changes, including their signs. Estimate a scalar observed spatial order log2(abs(d4to8/d8to16)) only when both differences are nonzero and have the same sign; label as indicative, not a formal order of the velocity field. Nonmonotone results must be reported, not discarded. No Richardson-based acceptance in place of measured values. If the fine time-step solution still misses Nu or transverse velocity targets, report that gap and investigate numerical discretization and sampling before considering a larger mesh or new operator.
+
+The 8192-step n16 case did not fit the earlier conservative 840 s compute budget. The completed full n16/4096 run gives a new measured basis: 414.326 s times two with a 25% margin is about 1036 s. Dedicated jobs now have a 24-minute wall-clock cap (including setup), max three parallel, fail-fast disabled, no automatic retries or normal main-push trigger. Actual runtime can exceed the estimate; timeouts are failures, not passes. Existing runner budget remains 33,554,432 requested cell-steps, exactly met by n16/8192. Independent CSV/JSON artifacts are retained for seven days. No expansion to n32 or change of solver budgets in this increment.
+
+Original reference values were corroborated via published secondary tables and article text, but original table images remain unavailable. This campaign verifies convergence trends, not physical calibration, and does not authorize ventilation or closing M03.
