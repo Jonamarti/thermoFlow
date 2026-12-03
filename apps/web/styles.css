@@ -433,3 +433,57 @@ footer a {
 #flow-probe {
   margin: 0;
 }
+
+/* Boundary controls and signed solver diagnostics. */
+.boundary-panel {
+  margin-top: 16px;
+  min-width: 0;
+}
+.boundary-editor {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  align-items: end;
+  gap: 12px;
+}
+.boundary-editor label {
+  margin-bottom: 5px;
+}
+.boundary-editor button {
+  white-space: normal;
+}
+.boundary-readouts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 8px;
+}
+.boundary-readout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 12px;
+  border: 1px solid #d5e0e7;
+  border-radius: 8px;
+  padding: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.boundary-readout strong,
+.boundary-condition {
+  grid-column: 1 / -1;
+}
+.boundary-condition {
+  color: #526677;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.boundary-power,
+.boundary-energy {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+#flow-boundary-error {
+  color: #a12727;
+  font-size: 13px;
+}
+#flow-boundary-net-power,
+#flow-boundary-net-energy {
+  overflow-wrap: anywhere;
+}
