@@ -239,3 +239,96 @@ test("malformed fields, open boundary fluxes and nonfinite calculations fail", (
   zero.x[1] = Number.MAX_VALUE;
   assert.throws(() => op.divergence(zero), /Nonfinite/);
 });
+
+function composedLaplacian(op, field) {
+  return op.divergence(op.gradient(field)).map((value) => (value === 0 ? 0 : -value));
+}
+
+test("fused negative Laplacian is bit-identical to composed MAC operators", () => {
+  const grids = [
+    box(4, 3, 2.6, 0.7),
+    box(2, 0.3, 0.4, 0.5),
+    box(0.3, 2, 0.4, 0.5),
+    box(0.3, 0.4, 2, 0.5),
+    box(1, 1, 1, 2),
+    box(1, 1, 1, 1 / 16),
+  ];
+  for (const grid of grids) {
+    const op = createSealedMacOperators(grid);
+    for (const field of [
+      scalar(grid, () => -0),
+      scalar(grid, () => 3.125),
+      scalar(grid, (i) => (((i * 19) % 31) - 15) / 7),
+      scalar(grid, (i) => Math.sin(i / 7) * 1e100),
+      scalar(grid, (i) => Math.cos(i / 11) * 1e-100),
+    ]) {
+      const input = new Float64Array(field);
+      const expected = composedLaplacian(op, field);
+      const actual = op.negativeLaplacian(field);
+      assert.deepEqual(actual, expected);
+      actual.fill(999);
+      assert.deepEqual(op.negativeLaplacian(field), expected);
+      assert.deepEqual(field, input);
+      assert.deepEqual(createSealedMacOperators(grid).negativeLaplacian(field), expected);
+    }
+  }
+});
+
+test("fused negative Laplacian retains finite arithmetic checks after topology reuse", () => {
+  const op = createSealedMacOperators(box(1, 0.3, 0.4, 0.5));
+  assert.deepEqual(op.negativeLaplacian(new Float64Array([1, 1])), new Float64Array(2));
+  for (const field of [
+    new Float64Array([NaN, 0]),
+    new Float64Array([0, Infinity]),
+    new Float64Array([-Number.MAX_VALUE, Number.MAX_VALUE]),
+    new Float64Array([0, Number.MAX_VALUE / 2]),
+  ]) {
+    assert.throws(() => composedLaplacian(op, field), RangeError);
+    assert.throws(() => op.negativeLaplacian(field), RangeError);
+  }
+  assert.deepEqual(op.negativeLaplacian(new Float64Array([1, 1])), new Float64Array(2));
+});
+
+test("fused pressure matrix microbenchmark records performance without a timing gate", (t) => {
+  const grid = box(1, 1, 1, 1 / 16);
+  const op = createSealedMacOperators(grid);
+  const field = scalar(grid, (i) => Math.sin(i / 7) + Math.cos(i / 31));
+  const start = performance.now();
+  const first = op.negativeLaplacian(field);
+  const coldMs = performance.now() - start;
+  assert.deepEqual(first, composedLaplacian(op, field));
+  for (let i = 0; i < 8; i++) {
+    op.negativeLaplacian(field);
+    composedLaplacian(op, field);
+  }
+  let fusedMs = 0;
+  let composedMs = 0;
+  const repeats = 32;
+  for (let i = 0; i < repeats; i++) {
+    if (i % 2 === 0) {
+      const before = performance.now();
+      op.negativeLaplacian(field);
+      fusedMs += performance.now() - before;
+      const middle = performance.now();
+      composedLaplacian(op, field);
+      composedMs += performance.now() - middle;
+    } else {
+      const before = performance.now();
+      composedLaplacian(op, field);
+      composedMs += performance.now() - before;
+      const middle = performance.now();
+      op.negativeLaplacian(field);
+      fusedMs += performance.now() - middle;
+    }
+  }
+  t.diagnostic(
+    JSON.stringify({
+      kind: "mac-laplacian-performance",
+      cells: grid.cellCount,
+      repeats,
+      coldMs,
+      fusedMs,
+      composedMs,
+    }),
+  );
+});
