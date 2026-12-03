@@ -13,7 +13,7 @@
     <div class="intro">
       <p class="eyebrow">03 / FLUJO Y TEMPERATURA</p>
       <h1>Convección en una habitación cerrada</h1>
-      <p>Recinto 4 × 3 × 2,6 m, malla diagnóstica de 120 celdas (6 × 5 × 4). Paredes impermeables y adiabáticas. <a href="./spatial.html">Laboratorio de difusión (3.900 celdas)</a>.</p>
+      <p>Recinto 4 × 3 × 2,6 m, malla diagnóstica de 120 celdas (6 × 5 × 4). Paredes impermeables, con condiciones térmicas configurables (adiabáticas por defecto). <a href="./spatial.html">Laboratorio de difusión (3.900 celdas)</a>.</p>
       <p class="flow-warning">Modelo numérico de referencia, no predicción calibrada. Convergencia espacial de la velocidad transitoria aún no demostrada.</p>
     </div>
     <div class="layout">
@@ -44,18 +44,36 @@
       </section>
       <section class="controls card" aria-label="Controles del laboratorio">
         <p class="eyebrow">EXPERIMENTO CPU</p>
-        <label for="flow-case">Estado inicial (reinicia el reloj)</label>
+        <label for="flow-case">Estado inicial (reinicia el reloj y aísla las superficies)</label>
         <select id="flow-case"><option value="lateral">Contraste lateral · gravedad activa</option><option value="stable">Estratificación vertical estable</option><option value="uniform">Uniforme · 20 °C</option><option value="no-gravity">Contraste lateral · gravedad 0</option></select>
-        <p class="cutaway">Media 20 °C, amplitud 5 K, contraste inicial cosenoidal. Coeficientes sintéticos k = 8,616 W/(m·K), ν = 0,01 m²/s; sin calentamiento de paredes.</p>
+        <p class="cutaway">Media 20 °C, amplitud 5 K, contraste inicial cosenoidal. Coeficientes sintéticos k = 8,616 W/(m·K), ν = 0,01 m²/s; sin modelo de materiales de pared ni climatización.</p>
         <div class="clock"><span>Tiempo físico</span><strong id="flow-clock" data-seconds="0">0 / 10 s</strong></div>
         <div class="inline actions"><button id="flow-run" type="button">Iniciar</button><button id="flow-step" type="button" class="secondary">+0,25 s</button></div>
-        <button id="flow-reset" type="button" class="secondary">Reiniciar</button>
+        <button id="flow-reset" type="button" class="secondary">Reiniciar (mantiene condiciones)</button>
         <p class="cutaway">Avances de 0,25 s físicos, subpasos adaptativos con máximo 0,0625 s. Fin a los 10 s. Presión disponible tras el primer paso; corrección de perturbación con media cero, no presión atmosférica.</p>
         <div class="readouts"><div class="readout"><span>Velocidad máxima en centro</span><strong id="flow-max" data-mps="0">0 m/s</strong></div><div class="readout cold"><span>Temperatura media</span><strong id="flow-mean"></strong></div></div>
         <dl><div><dt>Error térmico acumulado</dt><dd id="flow-energy"></dd></div><div><dt>Divergencia máxima</dt><dd id="flow-divergence"></dd></div><div><dt>Último dt</dt><dd id="flow-dt"></dd></div><div><dt>Subpasos</dt><dd id="flow-steps"></dd></div></dl>
         <p id="flow-error" role="alert" hidden></p>
       </section>
     </div>
+    <section class="card controls boundary-panel" aria-label="Condiciones térmicas">
+      <div>
+        <p class="eyebrow">FRONTERAS TÉRMICAS · RECINTO IMPERMEABLE</p>
+        <h2>Intercambio de calor por superficie</h2>
+        <p>Selecciona una superficie y aplica una condición sin reiniciar el reloj. Los valores positivos de potencia y energía indican calor hacia el aire; los negativos, calor que sale. Ninguna condición abre la habitación.</p>
+      </div>
+      <form id="flow-boundary-form" class="boundary-editor" novalidate>
+        <div><label for="flow-boundary-surface">Superficie</label><select id="flow-boundary-surface"><option value="floor">Suelo · Z mín.</option><option value="ceiling">Techo · Z máx.</option><option value="xMin">Pared X mín.</option><option value="xMax">Pared X máx.</option><option value="yMin">Pared Y mín.</option><option value="yMax">Pared Y máx.</option></select></div>
+        <div><label for="flow-boundary-kind">Condición</label><select id="flow-boundary-kind"><option value="adiabatic">Adiabática</option><option value="temperature">Temperatura superficial fija</option><option value="flux">Flujo térmico impuesto</option><option value="exchange">Intercambio con reservorio</option></select></div>
+        <div id="flow-boundary-value-row" hidden><label id="flow-boundary-value-label" for="flow-boundary-value">Valor</label><input id="flow-boundary-value" type="number" step="any"></div>
+        <div id="flow-boundary-coefficient-row" hidden><label for="flow-boundary-coefficient">Coeficiente h (W/m²·K)</label><input id="flow-boundary-coefficient" type="number" min="0" step="any" value="3"></div>
+        <button id="flow-boundary-apply" type="submit">Aplicar condición</button>
+      </form>
+      <p class="cutaway">La potencia corresponde al campo actual; la energía es la integral acumulada desde el reinicio. El intercambio usa un reservorio térmico explícito, no una abertura ni la temperatura exterior general. Coeficientes sintéticos.</p>
+      <p id="flow-boundary-error" role="alert" hidden></p>
+      <div id="flow-boundary-readouts" class="boundary-readouts"></div>
+      <dl><div><dt>Potencia neta (W)</dt><dd id="flow-boundary-net-power"></dd></div><div><dt>Energía neta (J)</dt><dd id="flow-boundary-net-energy"></dd></div></dl>
+    </section>
     <footer><span>ThermoFlow · <span id="flow-version">Versión sin verificar</span></span><a href="https://github.com/Jonamarti/thermoFlow/issues/30">Desarrollo del visor ↗</a></footer>
   </main>
   <script type="module" src="./apps/web/src/convection.js"></script>
