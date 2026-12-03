@@ -9,6 +9,7 @@ import {
   maxDisplaySpeed,
   vectorSlice,
 } from "./flow-slice.js";
+import { createSliceVelocitySampler, sliceStreamlines } from "./slice-streamlines.js";
 import { isThermalMode, thermalLayer, type ThermalLayer } from "./thermal-display.js";
 import { sliceAxes, sliceCell, temperatureColor, type SlicePlane } from "./thermal-slice.js";
 
@@ -36,6 +37,7 @@ const layerInput = element("flow-layer", HTMLInputElement);
 const mode = element("flow-mode", HTMLSelectElement);
 const scale = element("flow-scale", HTMLSelectElement);
 const arrows = element("flow-overlay", HTMLInputElement);
+const streamlines = element("flow-streamlines", HTMLInputElement);
 const canvas = element("flow-canvas", HTMLCanvasElement);
 const raster = element("flow-raster", HTMLElement);
 const marker = element("probe-marker", HTMLElement);
@@ -45,9 +47,11 @@ const step = element("flow-step", HTMLButtonElement);
 const error = element("flow-error", HTMLElement);
 const svg = document.getElementById("flow-arrows");
 const path = document.getElementById("flow-arrow-path");
-if (!svg || !path) throw new Error("Missing vector overlay.");
+const streamlinePath = document.getElementById("flow-streamline-path");
+if (!svg || !path || !streamlinePath) throw new Error("Missing vector overlay.");
 const overlay = svg;
 const arrowPath = path;
+const linePath = streamlinePath;
 const axisLabels = ["X", "Y", "Z"] as const;
 const number = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 4 });
 let simulation = newCase();
@@ -231,6 +235,37 @@ function drawProbe(thermal: ThermalLayer | null): void {
   );
 }
 
+function drawStreamlines(): void {
+  linePath.setAttribute("d", "");
+  overlay.setAttribute("data-streamlines", "0");
+  overlay.setAttribute("data-streamline-time", String(state.elapsedS));
+  streamlines.disabled = isThermalMode(mode.value);
+  const note = element("flow-streamline-note", HTMLElement);
+  if (streamlines.disabled) {
+    note.textContent = "Líneas de aire no disponibles en capas de transporte térmico.";
+    return;
+  }
+  note.textContent =
+    "Líneas del campo proyectado instantáneo en el corte, no trayectorias 3D ni tiempo de viaje.";
+  if (!streamlines.checked) return;
+  try {
+    const sampler = createSliceVelocitySampler(
+      simulation.grid,
+      state.velocity,
+      plane,
+      layerInput.valueAsNumber,
+    );
+    const curves = sliceStreamlines(sampler);
+    const paths = curves.map((curve) =>
+      curve.map(([x, y], i) => (i === 0 ? "M" : "L") + x + " " + (sampler.heightM - y)).join(" "),
+    );
+    linePath.setAttribute("d", paths.join(" "));
+    overlay.setAttribute("data-streamlines", String(curves.length));
+  } catch (reason) {
+    note.textContent = "Líneas de corriente no disponibles · " + String(reason);
+  }
+}
+
 function draw(): void {
   const maximum = maxDisplaySpeed(simulation.grid, state.velocity);
   let rendered = false;
@@ -258,6 +293,7 @@ function draw(): void {
     drawField(maximum, null);
     drawProbe(null);
   }
+  drawStreamlines();
   const complete = state.elapsedS === durationS;
   clock.dataset.seconds = String(state.elapsedS);
   clock.textContent = number.format(state.elapsedS) + " / " + durationS + " s";
@@ -324,7 +360,7 @@ run.addEventListener("click", () =>
   }),
 );
 planeInput.addEventListener("change", () => handle(configurePlane));
-for (const input of [layerInput, scale, arrows]) {
+for (const input of [layerInput, scale, arrows, streamlines]) {
   input.addEventListener("input", () => handle(() => {}));
 }
 mode.addEventListener("input", () =>
