@@ -1,21 +1,23 @@
+import { ADIABATIC_THERMAL_BOUNDARIES, type ThermalBoundarySet } from "../../domain/src/index.js";
 import type { SealedMacGrid } from "../../mesh/src/index.js";
 import {
   createSealedBuoyancy,
-  createSealedDiffusion,
   createSealedMomentumAdvection,
   createSealedThermalAdvection,
   createSealedViscosity,
+  createThermalBoundaryDiffusion,
   DRY_AIR_DENSITY_KG_M3,
   PRESSURE_ABSOLUTE_TOLERANCE_PER_S,
   projectSealedVelocity,
   type AdvectionDiagnostics,
   type BuoyancyDiagnostics,
-  type DiffusionDiagnostics,
+  type BoundaryDiffusionDiagnostics,
   type MacFaceField,
   type MomentumAdvectionDiagnostics,
   type ProjectionDiagnostics,
   type ProjectionOptions,
   type SealedMomentumAdvection,
+  type SurfaceValues,
   type ViscosityDiagnostics,
 } from "../../physics/src/index.js";
 
@@ -35,6 +37,8 @@ export interface ConvectionStepDiagnostics {
   readonly projection: ProjectionDiagnostics;
   readonly thermalAdvection: AdvectionDiagnostics;
   readonly diffusionRelativeEnergyError: number;
+  readonly surfaceEnergyJ: SurfaceValues;
+  readonly netBoundaryEnergyJ: number;
   readonly maxFinalDualDivergencePerS: number;
   readonly maxFinalAbsComponentMps: number;
   readonly finalMaxDensityAnomaly: number;
@@ -44,7 +48,7 @@ export interface ConvectionState {
   readonly temperatureK: Float64Array;
   readonly velocity: MacFaceField;
   readonly pressurePa: Float64Array | null;
-  readonly thermal: DiffusionDiagnostics;
+  readonly thermal: BoundaryDiffusionDiagnostics;
   readonly kineticEnergyJ: number;
   readonly maxAbsComponentMps: number;
   readonly maxDensityAnomaly: number;
@@ -79,8 +83,12 @@ function maxComponent(field: MacFaceField): number {
 }
 
 /** Compose pure operators. A rejected candidate never escapes as state. */
-export function createConvectionStepper(grid: SealedMacGrid, options: SealedConvectionOptions) {
-  const diffusion = createSealedDiffusion(grid, options.conductivityWmK);
+export function createConvectionStepper(
+  grid: SealedMacGrid,
+  options: SealedConvectionOptions,
+  boundaries: ThermalBoundarySet = ADIABATIC_THERMAL_BOUNDARIES,
+) {
+  const diffusion = createThermalBoundaryDiffusion(grid, options.conductivityWmK, boundaries);
   const viscosity = createSealedViscosity(grid, options.viscosityM2S, RHO);
   const buoyancy = createSealedBuoyancy(grid, {
     referenceTemperatureK: options.referenceTemperatureK,
@@ -102,6 +110,8 @@ export function createConvectionStepper(grid: SealedMacGrid, options: SealedConv
 
   return Object.freeze({
     configuration,
+    boundaries: diffusion.boundaries,
+    diagnoseThermal: diffusion.diagnose,
     staticCapS: Math.min(diffusion.maxStableStepS, viscosity.maxStableStepS),
     prepare,
     initialize(temperatureK: Float64Array, velocity: MacFaceField): ConvectionState {
@@ -162,6 +172,8 @@ export function createConvectionStepper(grid: SealedMacGrid, options: SealedConv
             projection: p.diagnostics,
             thermalAdvection: a.diagnostics,
             diffusionRelativeEnergyError: t.relativeEnergyError,
+            surfaceEnergyJ: t.surfaceEnergyJ,
+            netBoundaryEnergyJ: t.netBoundaryEnergyJ,
             maxFinalDualDivergencePerS: nextMomentum.maxDualDivergencePerS,
             maxFinalAbsComponentMps: maximum,
             finalMaxDensityAnomaly: source.maxAbsDensityAnomaly,
