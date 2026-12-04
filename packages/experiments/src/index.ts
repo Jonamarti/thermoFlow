@@ -24,7 +24,4 @@ export {
   type VelocityPeakLineFit,
 } from "./velocity-peak-sampling.js";
 
-export {
-  runRobinCoolingBenchmark,
-  type RobinCoolingSuite,
-} from "./robin-cooling-benchmark.js";
+export { runRobinCoolingBenchmark, type RobinCoolingSuite } from "./robin-cooling-benchmark.js";
