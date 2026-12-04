@@ -25,7 +25,8 @@ function onProgress(event) {
   }
   const rss = process.memoryUsage().rss;
   time.peakSampledRssBytes = Math.max(time.peakSampledRssBytes, rss);
-  if (event.completedSteps === event.totalSteps) time.checkedStepSeconds = (now - time.startMs) / 1000;
+  if (event.completedSteps === event.totalSteps)
+    time.checkedStepSeconds = (now - time.startMs) / 1000;
   if (event.completedSteps % 8 === 0 || event.completedSteps === event.totalSteps) {
     const sample = { ...event, elapsedWallSeconds: (now - start) / 1000, rssBytes: rss };
     progress.push(sample);

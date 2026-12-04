@@ -36,7 +36,10 @@ test("fast campaign smoke matches the dense control and preserves all fixed-step
       assert.equal(final.pressureFftWorkUnits, undefined);
     }
     const progress = events.filter((event) => event.caseId === c.plan.id);
-    assert.deepEqual(progress.map((event) => event.completedSteps), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    assert.deepEqual(
+      progress.map((event) => event.completedSteps),
+      [0, 1, 2, 3, 4, 5, 6, 7, 8],
+    );
   }
   assert.throws(() => runFastTransientVelocityCampaign("unbounded"), RangeError);
 });
