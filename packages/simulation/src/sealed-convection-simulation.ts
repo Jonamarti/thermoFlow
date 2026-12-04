@@ -158,9 +158,9 @@ export class SealedConvectionSimulation {
     this.#grid = createSealedMacGrid(building, scenario);
     this.#limits = checkedLimits(limits);
     this.#stepper = createConvectionStepper(this.grid, options, boundaries);
-    const separable = this.#stepper.configuration.pressureMethod === "separable-dct";
-    this.#work = emptyWork(separable);
-    this.#lastAdvance = emptyWork(separable);
+    const method = this.#stepper.configuration.pressureMethod ?? "cg";
+    this.#work = emptyWork(method);
+    this.#lastAdvance = emptyWork(method);
     this.#durationS = scenario.time.durationS;
     this.#requestedMaxStepS = scenario.time.maxStepS;
     this.#exteriorK = scenario.exteriorTemperatureK;
@@ -204,7 +204,7 @@ export class SealedConvectionSimulation {
     const budget = new AdvanceBudget(
       this.#limits,
       this.grid.totalFaceCount,
-      this.#stepper.configuration.pressureMethod === "separable-dct",
+      this.#stepper.configuration.pressureMethod ?? "cg",
     );
     let elapsed = this.#elapsedS;
     let state = this.#state;
@@ -257,9 +257,9 @@ export class SealedConvectionSimulation {
     this.#heat = emptyHeat();
     this.#elapsedS = 0;
     this.#mechanical = initialBalance(this.#initial.kineticEnergyJ);
-    const separable = this.#stepper.configuration.pressureMethod === "separable-dct";
-    this.#work = emptyWork(separable);
-    this.#lastAdvance = emptyWork(separable);
+    const method = this.#stepper.configuration.pressureMethod ?? "cg";
+    this.#work = emptyWork(method);
+    this.#lastAdvance = emptyWork(method);
   }
 
   thermalDiagnostics(): ConvectionThermalDiagnostics {

@@ -67,7 +67,7 @@ export {
 } from "./sealed-pressure-projection.js";
 
 export { MAX_PRESSURE_TRANSFORM_TERMS } from "./sealed-pressure-separable.js";
-export { MAX_PRESSURE_FFT_WORK_UNITS } from "./sealed-pressure-fast.js";
+export { MAX_PRESSURE_FFT_WORK_UNITS, validateFastPressureGrid } from "./sealed-pressure-fast.js";
 
 export {
   createSealedBuoyancy,

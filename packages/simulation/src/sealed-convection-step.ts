@@ -11,6 +11,8 @@ import {
   PRESSURE_ABSOLUTE_TOLERANCE_PER_S,
   projectSealedVelocity,
   projectSealedVelocitySeparable,
+  projectSealedVelocityFastSeparable,
+  validateFastPressureGrid,
   type AdvectionDiagnostics,
   type BuoyancyDiagnostics,
   type BoundaryDiffusionDiagnostics,
@@ -19,13 +21,14 @@ import {
   type MomentumAdvectionDiagnostics,
   type ProjectionDiagnostics,
   type SeparableProjectionOptions,
+  type FastSeparableProjectionOptions,
   type SealedMomentumAdvection,
   type SurfaceValues,
   type ViscosityDiagnostics,
 } from "../../physics/src/index.js";
 
 export type ThermalAdvectionScheme = "donor-cell" | "fct-ssprk2";
-export type ConvectionPressureMethod = "cg" | "separable-dct";
+export type ConvectionPressureMethod = "cg" | "separable-dct" | "separable-fft";
 
 export interface SealedConvectionOptions {
   readonly thermalAdvectionScheme?: ThermalAdvectionScheme;
@@ -40,6 +43,8 @@ export interface SealedConvectionOptions {
 export interface ConvectionProjectionDiagnostics extends ProjectionDiagnostics {
   /** Present only for direct separable solves, including zero-work shortcuts. */
   readonly transformTerms?: number;
+  /** Present only for fast separable solves, including zero-work shortcuts. */
+  readonly fftWorkUnits?: number;
 }
 
 export interface ConvectionStepDiagnostics {
@@ -113,9 +118,14 @@ export function createConvectionStepper(
     throw new RangeError("Unsupported thermal advection scheme.");
   }
   const pressureMethod = options.pressureMethod === undefined ? "cg" : options.pressureMethod;
-  if (pressureMethod !== "cg" && pressureMethod !== "separable-dct") {
+  if (
+    pressureMethod !== "cg" &&
+    pressureMethod !== "separable-dct" &&
+    pressureMethod !== "separable-fft"
+  ) {
     throw new RangeError("Unsupported convection pressure method.");
   }
+  if (pressureMethod === "separable-fft") validateFastPressureGrid(grid);
   const diffusion = createThermalBoundaryDiffusion(grid, options.conductivityWmK, boundaries);
   const viscosity = createSealedViscosity(grid, options.viscosityM2S, RHO);
   const buoyancy = createSealedBuoyancy(grid, {
@@ -165,7 +175,7 @@ export function createConvectionStepper(
       state: ConvectionState,
       momentum: SealedMomentumAdvection,
       dtS: number,
-      limits: SeparableProjectionOptions,
+      limits: SeparableProjectionOptions & FastSeparableProjectionOptions,
     ): Attempt {
       const m = momentum.step(state.velocity, dtS);
       const v = viscosity.step(m.velocity, dtS);
@@ -178,11 +188,18 @@ export function createConvectionStepper(
         pressureMethod === "separable-dct"
           ? projectSealedVelocitySeparable(grid, b.velocity, dtS, RHO, projectionOptions)
           : null;
-      const p = direct ?? projectSealedVelocity(grid, b.velocity, dtS, RHO, projectionOptions);
+      const fast =
+        pressureMethod === "separable-fft"
+          ? projectSealedVelocityFastSeparable(grid, b.velocity, dtS, RHO, projectionOptions)
+          : null;
+      const p =
+        fast ?? direct ?? projectSealedVelocity(grid, b.velocity, dtS, RHO, projectionOptions);
       const projection: ConvectionProjectionDiagnostics =
-        direct === null
-          ? p.diagnostics
-          : Object.freeze({ ...p.diagnostics, transformTerms: direct.transformTerms });
+        fast !== null
+          ? Object.freeze({ ...p.diagnostics, fftWorkUnits: fast.fftWorkUnits })
+          : direct === null
+            ? p.diagnostics
+            : Object.freeze({ ...p.diagnostics, transformTerms: direct.transformTerms });
       // Validate both actual consumers, not merely the pressure solver's convergence.
       const thermal = createSealedThermalAdvection(grid, p.velocity);
       const nextMomentum = prepare(p.velocity);

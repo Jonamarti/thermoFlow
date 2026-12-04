@@ -71,6 +71,7 @@ export {
 export {
   CONVECTION_WORK_LIMITS,
   MAX_CONVECTION_PRESSURE_TRANSFORM_TERMS,
+  MAX_CONVECTION_PRESSURE_FFT_WORK_UNITS,
   type ConvectionWorkLimits,
   type ConvectionWork,
   type ConvectionMechanicalBalance,
