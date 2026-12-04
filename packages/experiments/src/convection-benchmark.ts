@@ -567,3 +567,70 @@ export function runTransientVelocityRefinement(suite: TransientVelocitySuite = "
     temporalChanges,
   };
 }
+
+export type FineTransientVelocitySuite = "smoke" | "spatial";
+
+/** Bounded fine-grid pilot; all original physical checks and work limits remain active. */
+export function runFineTransientVelocityPilot(suite: FineTransientVelocitySuite = "spatial") {
+  if (suite !== "smoke" && suite !== "spatial") {
+    throw new RangeError("Unsupported fine transient velocity suite.");
+  }
+  const cellsPerAxis = suite === "smoke" ? [4, 8, 16] : [4, 8, 16, 32];
+  const steps = 32;
+  const durationS = 0.125;
+  const cases = cellsPerAxis.map((n) => {
+    try {
+      return runCase({
+        id: "fine-transient-fct-" + n,
+        dimensionsM: [1, 1, 1],
+        shape: [n, n, n],
+        cellSizeM: 1 / n,
+        durationS,
+        steps,
+        axis: 0,
+        amplitudeK: AMPLITUDE_K,
+        meanK: REFERENCE_K,
+        options: { ...OPTIONS, thermalAdvectionScheme: "fct-ssprk2" },
+        rest: false,
+      });
+    } catch (reason) {
+      throw new Error("Fine transient velocity pilot failed at n=" + n + ": " + String(reason), {
+        cause: reason,
+      });
+    }
+  });
+  const summarize = (group: readonly Case[], target: Grid) => {
+    const observations = group.map((c) => restrict(c, target));
+    const differences = observations.slice(1).map((c, i) => difference(observations[i]!, c));
+    const first = differences[0]!;
+    const second = differences[1]!;
+    return {
+      observationCellsPerAxis: target.shape[0],
+      cellsPerAxis: group.map((c) => c.grid.shape[0]),
+      differences,
+      temperatureRatio: positiveRatio(first.temperatureRmsK, second.temperatureRmsK),
+      velocityRatio: positiveRatio(first.velocityRmsMps, second.velocityRmsMps),
+      regions: regionalVelocityDifferences(target, observations),
+    };
+  };
+  const series = [summarize(cases.slice(0, 3), cases[0]!.grid)];
+  if (suite === "spatial") {
+    series.push(summarize(cases.slice(1), cases[0]!.grid));
+    series.push(summarize(cases.slice(1), cases[1]!.grid));
+  }
+  return {
+    schemaVersion: 1,
+    model: "sealed-fine-transient-velocity-pilot",
+    acceptance: "diagnostic-only",
+    suite,
+    cellsPerAxis,
+    durationS,
+    dtS: durationS / steps,
+    steps,
+    scheme: "fct-ssprk2",
+    viscosityM2S: OPTIONS.viscosityM2S,
+    diffusionLengthM: Math.sqrt(0.01 * durationS),
+    series,
+    cases: cases.map((c) => ({ plan: c.plan, rows: c.rows })),
+  };
+}
