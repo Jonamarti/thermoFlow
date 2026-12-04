@@ -178,7 +178,8 @@ export function createConvectionStepper(
                 maxVolumeImbalanceFraction: dtS * thermal.maxDivergencePerS,
                 initialEnergyJ: limited.diagnostics.initialEnergyJ,
                 internalEnergyJ: limited.diagnostics.internalEnergyJ,
-                energyErrorJ: limited.diagnostics.internalEnergyJ - limited.diagnostics.initialEnergyJ,
+                energyErrorJ:
+                  limited.diagnostics.internalEnergyJ - limited.diagnostics.initialEnergyJ,
                 relativeEnergyError: limited.diagnostics.relativeEnergyError,
                 minTemperatureK: limited.diagnostics.minTemperatureK,
                 maxTemperatureK: limited.diagnostics.maxTemperatureK,
