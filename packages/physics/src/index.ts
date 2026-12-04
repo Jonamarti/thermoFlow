@@ -52,6 +52,9 @@ export {
 export {
   projectSealedVelocity,
   projectSealedVelocitySeparable,
+  projectSealedVelocityFastSeparable,
+  type FastSeparableProjectionOptions,
+  type FastSeparablePressureProjection,
   type SeparableProjectionOptions,
   type SeparablePressureProjection,
   MAX_PRESSURE_ITERATIONS,
@@ -64,6 +67,7 @@ export {
 } from "./sealed-pressure-projection.js";
 
 export { MAX_PRESSURE_TRANSFORM_TERMS } from "./sealed-pressure-separable.js";
+export { MAX_PRESSURE_FFT_WORK_UNITS } from "./sealed-pressure-fast.js";
 
 export {
   createSealedBuoyancy,

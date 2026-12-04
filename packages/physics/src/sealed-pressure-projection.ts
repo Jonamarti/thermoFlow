@@ -4,6 +4,11 @@ import {
   MAX_PRESSURE_TRANSFORM_TERMS,
   solveSeparablePressure,
 } from "./sealed-pressure-separable.js";
+import {
+  MAX_PRESSURE_FFT_WORK_UNITS,
+  solveFastSeparablePressure,
+  validateFastPressureGrid,
+} from "./sealed-pressure-fast.js";
 
 export const MAX_PRESSURE_ITERATIONS = 1000;
 export const MAX_PRESSURE_FACE_VISITS = 20_000_000;
@@ -50,7 +55,16 @@ export interface SeparablePressureProjection extends PressureProjection {
   readonly transformTerms: number;
 }
 
+export interface FastSeparableProjectionOptions extends ProjectionOptions {
+  readonly maxFftWorkUnits?: number;
+}
+
+export interface FastSeparablePressureProjection extends PressureProjection {
+  readonly fftWorkUnits: number;
+}
+
 interface SeparableWork {
+  readonly fast?: true;
   readonly maxTerms: number;
   terms: number;
 }
@@ -143,6 +157,24 @@ export function projectSealedVelocitySeparable(
   return Object.freeze({ ...result, transformTerms: work.terms });
 }
 
+/** Experimental fast isolated reference; no change to the coupled method selector. */
+export function projectSealedVelocityFastSeparable(
+  grid: SealedMacGrid,
+  predictor: MacFaceField,
+  dtS: number,
+  densityKgM3: number,
+  options: FastSeparableProjectionOptions = {},
+): FastSeparablePressureProjection {
+  validateFastPressureGrid(grid);
+  const work = {
+    fast: true as const,
+    maxTerms: checkedLimit(options.maxFftWorkUnits, MAX_PRESSURE_FFT_WORK_UNITS),
+    terms: 0,
+  };
+  const result = project(grid, predictor, dtS, densityKgM3, options, work);
+  return Object.freeze({ ...result, fftWorkUnits: work.terms });
+}
+
 function project(
   grid: SealedMacGrid,
   predictor: MacFaceField,
@@ -206,7 +238,9 @@ function project(
   let trueResidual = new Float64Array(rhs);
 
   if (initialNorm > tolerance && separable !== undefined) {
-    const direct = solveSeparablePressure(grid, compatible, separable.maxTerms);
+    const direct = separable.fast
+      ? solveFastSeparablePressure(grid, compatible, separable.maxTerms)
+      : solveSeparablePressure(grid, compatible, separable.maxTerms);
     separable.terms = direct.transformTerms;
     q.set(direct.q);
     center(q);
