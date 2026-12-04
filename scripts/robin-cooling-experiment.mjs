@@ -18,7 +18,12 @@ const report = {
   ...result,
   sha,
   node: process.version,
-  host: { platform: platform(), arch: arch(), release: release(), cpu: cpus()[0]?.model ?? "unknown" },
+  host: {
+    platform: platform(),
+    arch: arch(),
+    release: release(),
+    cpu: cpus()[0]?.model ?? "unknown",
+  },
   wallSeconds,
 };
 const stem = "artifacts/robin-cooling-" + scheme + "-" + suite;
