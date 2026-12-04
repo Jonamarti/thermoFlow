@@ -442,7 +442,6 @@ export function runConvectionBenchmark() {
   };
 }
 
-
 export type TransientVelocitySuite = "baseline" | "matrix";
 
 function positiveRatio(a: number, b: number): number | null {
@@ -498,9 +497,7 @@ export function runTransientVelocityRefinement(suite: TransientVelocitySuite = "
     throw new RangeError("Unsupported transient velocity diagnostic suite.");
   }
   const specs = (["donor-cell", "fct-ssprk2"] as const).flatMap((scheme) =>
-    [0.01, 0].flatMap((viscosityM2S) =>
-      [8, 16].map((steps) => ({ scheme, viscosityM2S, steps })),
-    ),
+    [0.01, 0].flatMap((viscosityM2S) => [8, 16].map((steps) => ({ scheme, viscosityM2S, steps }))),
   );
   const families = (suite === "baseline" ? specs.slice(0, 1) : specs).map((spec) => {
     const cases = [4, 8, 16].map((n) =>
