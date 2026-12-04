@@ -296,3 +296,77 @@ test("pressure correction of a cancelling gradient meets both transport contract
     );
   }
 });
+
+
+test("momentum mixing separates the analytic constrained-node dissipation", () => {
+  const grid = box(2, 2, 1, 1);
+  const u = loop(grid);
+  const op = createSealedMomentumAdvection(grid, u, rho);
+  const d = op.diagnoseNumericalMixing(u);
+  assert.deepEqual(d.interiorDissipationW, [0, 0, 0]);
+  near(d.constraintAdjacentDissipationW[0], 1.2);
+  near(d.constraintAdjacentDissipationW[1], 1.2);
+  near(d.constraintAdjacentDissipationW[2], 0);
+  near(d.totalConstraintAdjacentDissipationW, 2.4);
+  near(d.totalVolumeDefectPowerW, 0);
+  near(d.totalKineticEnergyRateW, -2.4);
+  assert.ok(Object.isFrozen(d));
+  assert.ok(Object.isFrozen(d.kineticEnergyRateW));
+  assert.deepEqual(u, loop(grid));
+});
+
+function verifyEulerEnergyIdentity(grid, carrier, field) {
+  const op = createSealedMomentumAdvection(grid, carrier, rho);
+  const d = op.diagnoseNumericalMixing(field);
+  const mass = rho * grid.cellVolumeM3;
+  for (const fraction of [0, 0.1, 0.5, 1]) {
+    const dt = fraction * op.maxAllowedStepS;
+    const result = op.step(field, dt);
+    let quadratic = 0;
+    for (const axis of axes) {
+      for (let i = 0; i < field[axis].length; i++) {
+        quadratic += 0.5 * mass * (result.velocity[axis][i] - field[axis][i]) ** 2;
+      }
+    }
+    const change = result.diagnostics.finalKineticEnergyJ - result.diagnostics.initialKineticEnergyJ;
+    near(change, dt * d.totalKineticEnergyRateW + quadratic);
+  }
+  return d;
+}
+
+test("instantaneous momentum power reconstructs Euler energy change without changing the step", () => {
+  const grid = box(2, 1.6, 0.4, 1);
+  const u = loop(grid);
+  const w = createSealedMacOperators(grid).zeroFaceField();
+  w.x[grid.faceIndex("x", 1, 0, 0)] = 2;
+  w.x[grid.faceIndex("x", 1, 1, 0)] = -3;
+  w.y[grid.faceIndex("y", 1, 1, 0)] = -0.5;
+  w.y[grid.faceIndex("y", 0, 1, 0)] = 0.25;
+  verifyEulerEnergyIdentity(grid, u, w);
+  const smooth = box(1, 1, 0.01, 1 / 8);
+  const flow = vortex(smooth);
+  const d = verifyEulerEnergyIdentity(smooth, flow, flow);
+  assert.ok(d.totalInteriorDissipationW > 0);
+  assert.ok(d.totalKineticEnergyRateW < 0);
+});
+
+test("momentum mixing honors the frozen carrier, zero carrier and malformed fields", () => {
+  const grid = box(2, 2, 1, 1);
+  const mac = createSealedMacOperators(grid);
+  const u = loop(grid);
+  const op = createSealedMomentumAdvection(grid, u, rho);
+  const w = loop(grid);
+  const expected = op.diagnoseNumericalMixing(w);
+  u.x.fill(0);
+  u.y.fill(0);
+  assert.deepEqual(op.diagnoseNumericalMixing(w), expected);
+  const zero = createSealedMomentumAdvection(grid, mac.zeroFaceField(), rho);
+  assert.equal(zero.diagnoseNumericalMixing(w).totalKineticEnergyRateW, 0);
+  assert.throws(() => op.diagnoseNumericalMixing({ ...w, x: new Float64Array(1) }));
+  const invalid = loop(grid);
+  invalid.x[grid.faceIndex("x", 1, 0, 0)] = NaN;
+  assert.throws(() => op.diagnoseNumericalMixing(invalid));
+  invalid.x[grid.faceIndex("x", 1, 0, 0)] = 1;
+  invalid.x[grid.faceIndex("x", 0, 0, 0)] = 1;
+  assert.throws(() => op.diagnoseNumericalMixing(invalid), /sealed boundary/);
+});
