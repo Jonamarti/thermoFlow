@@ -77,4 +77,5 @@ export {
 export {
   type SealedConvectionOptions,
   type ConvectionStepDiagnostics,
+  type ThermalAdvectionScheme,
 } from "./sealed-convection-step.js";

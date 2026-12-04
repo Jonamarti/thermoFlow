@@ -8,6 +8,7 @@ import {
   SealedConvectionSimulation,
   type ConvectionSnapshot,
   type SealedConvectionOptions,
+  type ThermalAdvectionScheme,
 } from "../../simulation/src/index.js";
 import { diagnoseDonorCellThermalMixing } from "./thermal-mixing-diagnostics.js";
 import { estimateIsothermalXWallPower } from "./wall-reconstruction.js";
@@ -33,6 +34,7 @@ const REFERENCE = Object.freeze({
 });
 
 export interface CubicCavityConfig {
+  readonly thermalAdvectionScheme?: ThermalAdvectionScheme;
   readonly rayleigh: 1000 | 10000;
   readonly cellsPerAxis: 4 | 8 | 16;
   readonly stepsPerDiffusionTime: number;
@@ -57,7 +59,12 @@ function checkConfig(config: CubicCavityConfig) {
   if (n ** 3 * steps * duration > 33_554_432) {
     throw new RangeError("Cavity experiment exceeds requested cell-step budget.");
   }
-  return Object.freeze({ ...config });
+  const thermalAdvectionScheme =
+    config.thermalAdvectionScheme === undefined ? "donor-cell" : config.thermalAdvectionScheme;
+  if (thermalAdvectionScheme !== "donor-cell" && thermalAdvectionScheme !== "fct-ssprk2") {
+    throw new RangeError("Unsupported cavity thermal advection scheme.");
+  }
+  return Object.freeze({ ...config, thermalAdvectionScheme });
 }
 
 function requireCase(condition: boolean, message: string): void {
@@ -107,6 +114,10 @@ function observe(
     nusseltCold,
     reconstructedNusseltHot,
     reconstructedNusseltCold,
+    thermalMixingScheme:
+      state.configuration.thermalAdvectionScheme === "fct-ssprk2"
+        ? "donor-cell-reference"
+        : "donor-cell",
     ...diagnoseDonorCellThermalMixing(grid, state.temperatureK, state.velocity, ALPHA),
     nusseltImbalance: Math.abs(nusseltHot - nusseltCold) / Math.max(1, nusseltHot, nusseltCold),
     uMax: maxPositive(state.velocity.x) / VELOCITY_SCALE_MPS,
@@ -144,6 +155,11 @@ function observe(
     pressureIterations: state.work.pressureIterations,
     pressureFaceVisits: state.work.pressureFaceVisits,
     lastDtS: state.lastStep?.dtS ?? 0,
+    lastLimitedFaces:
+      state.lastStep?.limitedCorrectionStages?.reduce(
+        (sum, stage) => sum + stage.limitedFaces,
+        0,
+      ) ?? null,
   };
 }
 
@@ -231,6 +247,7 @@ export function runCubicCavityBenchmark(input: CubicCavityConfig) {
     openings: [],
   };
   const options: SealedConvectionOptions = {
+    thermalAdvectionScheme: config.thermalAdvectionScheme,
     conductivityWmK: K,
     viscosityM2S: NU,
     referenceTemperatureK: T0,

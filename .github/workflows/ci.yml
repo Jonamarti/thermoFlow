@@ -27,6 +27,7 @@ jobs:
       - run: npm run experiment:diffusion
       - run: npm run experiment:convection
       - run: npm run experiment:cavity -- 1000 4 256 1
+      - run: npm run experiment:cavity -- 1000 4 256 1 fct-ssprk2
       - run: npx --no-install playwright-core install --with-deps chromium
       - run: npm run test:browser
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

@@ -4,12 +4,15 @@ import { performance } from "node:perf_hooks";
 import { runCubicCavityBenchmark } from "../dist/packages/experiments/src/index.js";
 
 const args = process.argv.slice(2);
-if (args.length !== 4) {
+if (args.length !== 4 && args.length !== 5) {
   throw new Error(
-    "Usage: npm run experiment:cavity -- <Ra> <n> <stepsPerDiffusionTime> <duration>",
+    "Usage: npm run experiment:cavity -- <Ra> <n> <stepsPerDiffusionTime> <duration> [donor-cell|fct-ssprk2]",
   );
 }
-const [rayleigh, cellsPerAxis, stepsPerDiffusionTime, durationDiffusionTimes] = args.map(Number);
+const [rayleigh, cellsPerAxis, stepsPerDiffusionTime, durationDiffusionTimes] = args
+  .slice(0, 4)
+  .map(Number);
+const thermalAdvectionScheme = args[4] ?? "donor-cell";
 const sha = process.env.GITHUB_SHA ?? "local";
 if (sha !== "local" && !/^[0-9a-f]{40}$/.test(sha)) throw new Error("Invalid experiment SHA.");
 const start = performance.now();
@@ -18,6 +21,7 @@ const result = runCubicCavityBenchmark({
   cellsPerAxis,
   stepsPerDiffusionTime,
   durationDiffusionTimes,
+  thermalAdvectionScheme,
 });
 const wallSeconds = (performance.now() - start) / 1000;
 const report = {
@@ -34,7 +38,8 @@ const report = {
 };
 const stem =
   "artifacts/cavity-" +
-  [rayleigh, cellsPerAxis, stepsPerDiffusionTime, durationDiffusionTimes].join("-");
+  [rayleigh, cellsPerAxis, stepsPerDiffusionTime, durationDiffusionTimes].join("-") +
+  (thermalAdvectionScheme === "donor-cell" ? "" : "-" + thermalAdvectionScheme);
 const columns = Object.keys(result.rows[0]);
 await mkdir("artifacts", { recursive: true });
 await writeFile(stem + ".json", JSON.stringify(report, null, 2) + "\n");
