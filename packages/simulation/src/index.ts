@@ -79,3 +79,8 @@ export {
   type ConvectionStepDiagnostics,
   type ThermalAdvectionScheme,
 } from "./sealed-convection-step.js";
+
+export {
+  diagnoseConvectionVelocityDissipation,
+  type VelocityDissipationDiagnostics,
+} from "./velocity-dissipation-diagnostics.js";
