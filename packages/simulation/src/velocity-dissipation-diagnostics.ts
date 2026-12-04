@@ -37,7 +37,9 @@ export function diagnoseConvectionVelocityDissipation(
 ): VelocityDissipationDiagnostics {
   const density = DRY_AIR_DENSITY_KG_M3;
   const field = snapshot.velocity;
-  const momentum = createSealedMomentumAdvection(grid, field, density).diagnoseNumericalMixing(field);
+  const momentum = createSealedMomentumAdvection(grid, field, density).diagnoseNumericalMixing(
+    field,
+  );
   const viscosity = createSealedViscosity(grid, snapshot.configuration.viscosityM2S, density);
   const dt = Math.min(snapshot.requestedMaxStepS, viscosity.maxStableStepS);
   if (!Number.isFinite(dt) || dt <= 0) throw new RangeError("Invalid viscosity diagnostic step.");
@@ -59,7 +61,8 @@ export function diagnoseConvectionVelocityDissipation(
     }
     rates[component] = sum;
     ratios[component] = ratio(
-      momentum.interiorDissipationW[component]! + momentum.constraintAdjacentDissipationW[component]!,
+      momentum.interiorDissipationW[component]! +
+        momentum.constraintAdjacentDissipationW[component]!,
       sum,
     );
   }
