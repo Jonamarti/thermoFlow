@@ -1,0 +1,15 @@
+# M03-B — Explicit separable pressure in the sealed coupled clock
+
+Refs #4/#29/#55/#66/#67. The isolated direct DCT reference passed the n32 initial buoyancy pressure projection with true residual and final divergence 2.498001805406602e-16 /s, against the existing 5e-11 /s cap. The coupled n32 CG pilot failed its unchanged matrix work budget. This increment exposes the already verified operator explicitly without promoting it or changing the equations.
+
+## Configuration and physical contract
+
+SealedConvectionOptions.pressureMethod is optional: omission or "cg" selects the historical CG path and preserves the historical configuration, step/work diagnostic shape and numerical order. "separable-dct" opts into the direct rectangular Neumann reference for the entire run. Reject invalid or null values. No hot switching, CLI/viewer default changes, changes to mesh, pressure tolerance, diffusion, advection, or momentum operator. Boundary-law replacement keeps the selected method, fields, accepted pressure, clock and work; reset retains method and current boundary laws while clearing time, pressure and ledgers. Every candidate uses the actual predictor, strict 5e-11 /s divergence cap, both actual carrier validations, existing CFL retry/rollback and balances. No silent CG fallback.
+
+## Bounded accounting
+
+Keep the existing CG iteration/face-visit, attempt and face-update limits unchanged for all runs. Direct solves additionally carry the isolated per-projection maximum of 8M transform terms and a separate per-advance cap of 32M terms, optionally reduced by maxPressureTransformTerms. This allows four worst-case bounded transforms per advance; a fine n32 one-step call consumes 6,327,392 terms. These are counts of the defined transform terms, not face visits or elapsed time. The remaining advance allowance (capped by the isolated limit) is passed before each attempt. A depleted allowance or a projection exceeding it throws and the whole advance rolls back; a failed advance does not commit partial physical state or committed work. Rejected stability attempts that return a candidate are charged even if their physical state is discarded. The direct-only last-step projection.transformTerms is per accepted projection; work/lastAdvance.pressureTransformTerms sums attempts including rejected ones. Zero-work shortcuts return zero. Preserve CG snapshots exactly by omitting new fields from the CG path.
+
+## Tests and gate
+
+Compare explicit CG and omitted method exactly; direct FCT and donor on matched small 3D runs against CG using existing arithmetic/physical checks; n32 one actual accepted step at original #66 parameters; exercise nonzero-time boundary changes, reset/replay, and independent snapshots. Verify transform cap exhaustion after an earlier local accepted substep rolls back all state and counters, invalid limits and method rejection, and charge rejected stability attempts. Record actual numerical evidence before integration. No n32 full transient conclusion until the separate #66 experiment runs with explicit direct method and distinct provenance while preserving the original failed CG campaign.
