@@ -60,8 +60,8 @@ export function solveSeparablePressure(
   const [nx, ny, nz] = grid.shape;
   const count = grid.cellCount;
   // Charge all basis entries, eigenvalues, modal entries and both transform passes.
-  const transformTerms = nx ** 2 + ny ** 2 + nz ** 2 + nx + ny + nz +
-    count + 2 * count * (nx + ny + nz);
+  const transformTerms =
+    nx ** 2 + ny ** 2 + nz ** 2 + nx + ny + nz + count + 2 * count * (nx + ny + nz);
   if (!Number.isSafeInteger(transformTerms) || transformTerms > maxTerms) {
     throw new RangeError("Pressure transform work budget exceeded.");
   }

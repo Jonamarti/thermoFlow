@@ -160,8 +160,15 @@ test("direct n32 buoyancy projection fits a separate work cap at coupled toleran
     else coldDescent = Math.min(coldDescent, value);
   }
   assert.ok(warmRise > 0 && coldDescent < 0);
-  t.diagnostic(JSON.stringify({ kind: "separable-pressure-n32", transformTerms: result.transformTerms,
-    warmRise, coldDescent, ...result.diagnostics }));
+  t.diagnostic(
+    JSON.stringify({
+      kind: "separable-pressure-n32",
+      transformTerms: result.transformTerms,
+      warmRise,
+      coldDescent,
+      ...result.diagnostics,
+    }),
+  );
 });
 
 test("direct pressure rejects exhausted work and invalid inputs without mutation", () => {

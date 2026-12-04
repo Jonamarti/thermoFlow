@@ -1,6 +1,9 @@
 import type { SealedMacGrid } from "../../mesh/src/index.js";
 import { createSealedMacOperators, type MacFaceField } from "./sealed-mac-operators.js";
-import { MAX_PRESSURE_TRANSFORM_TERMS, solveSeparablePressure } from "./sealed-pressure-separable.js";
+import {
+  MAX_PRESSURE_TRANSFORM_TERMS,
+  solveSeparablePressure,
+} from "./sealed-pressure-separable.js";
 
 export const MAX_PRESSURE_ITERATIONS = 1000;
 export const MAX_PRESSURE_FACE_VISITS = 20_000_000;
