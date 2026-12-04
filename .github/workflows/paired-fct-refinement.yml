@@ -1,0 +1,52 @@
+name: Paired FCT cavity refinement
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/paired-fct-refinement.yml'
+      - 'scripts/compare-cavity-pair.mjs'
+      - 'tests/unit/cavity-pair.test.mjs'
+      - 'docs/physics/paired-fct-refinement.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: paired-fct-refinement-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    name: ${{ matrix.case.id }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        case:
+          - { id: n4-dt1024, n: 4, steps: 1024, duration: 1 }
+          - { id: n8-dt1024, n: 8, steps: 1024, duration: 1 }
+          - { id: n8-dt2048, n: 8, steps: 2048, duration: 1 }
+          - { id: n8-pilot-dt4096, n: 8, steps: 4096, duration: 0.125 }
+          - { id: n16-pilot-dt4096, n: 16, steps: 4096, duration: 0.125 }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Run donor-cell reference
+        run: npm run experiment:cavity -- 1000 ${{ matrix.case.n }} ${{ matrix.case.steps }} ${{ matrix.case.duration }}
+      - name: Run FCT candidate
+        run: npm run experiment:cavity -- 1000 ${{ matrix.case.n }} ${{ matrix.case.steps }} ${{ matrix.case.duration }} fct-ssprk2
+      - name: Compare paired reports
+        run: node scripts/compare-cavity-pair.mjs 1000 ${{ matrix.case.n }} ${{ matrix.case.steps }} ${{ matrix.case.duration }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: paired-cavity-${{ matrix.case.id }}
+          path: artifacts/cavity-*.*
+          if-no-files-found: warn
+          retention-days: 7
