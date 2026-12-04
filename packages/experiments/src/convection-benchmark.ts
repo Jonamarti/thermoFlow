@@ -192,6 +192,17 @@ function checkState(plan: Plan, grid: Grid, s: ConvectionSnapshot, index: number
       "Direct pressure work accounting.",
     );
   }
+  if (plan.options.pressureMethod === "separable-fft") {
+    requireCase(
+      s.work.pressureIterations === 0 &&
+        s.work.pressureTransformTerms === undefined &&
+        s.work.pressureFftWorkUnits !== undefined &&
+        s.lastAdvance.pressureFftWorkUnits !== undefined &&
+        (index === 0 || last?.projection.fftWorkUnits === s.lastAdvance.pressureFftWorkUnits),
+      plan,
+      "Fast pressure work accounting.",
+    );
+  }
   return {
     caseId: plan.id,
     cells: grid.cellCount,
@@ -216,10 +227,13 @@ function checkState(plan: Plan, grid: Grid, s: ConvectionSnapshot, index: number
     ...(s.work.pressureTransformTerms === undefined
       ? {}
       : { pressureTransformTerms: s.work.pressureTransformTerms }),
+    ...(s.work.pressureFftWorkUnits === undefined
+      ? {}
+      : { pressureFftWorkUnits: s.work.pressureFftWorkUnits }),
   };
 }
 
-function runCase(plan: Plan) {
+function runCase(plan: Plan, onSample?: (completedSteps: number) => void) {
   const [widthM, depthM, heightM] = plan.dimensionsM;
   const building: BuildingDocument = {
     schemaVersion: 1,
@@ -257,6 +271,7 @@ function runCase(plan: Plan) {
     simulation.advanceTo(i * dtS);
     snapshot = simulation.snapshot();
     rows.push(checkState(plan, grid, snapshot, i));
+    onSample?.(i);
   }
   if (!plan.rest) {
     const last = rows.at(-1)!;
@@ -391,7 +406,7 @@ function checkedRatios(errors: readonly number[], low: number, high: number, lab
 
 /** Fixed, versioned, bounded CPU verification suite. No I/O or wall-clock dependencies. */
 export function runConvectionBenchmark() {
-  const cases = plans().map(runCase);
+  const cases = plans().map((plan) => runCase(plan));
   const rows = cases.flatMap((c) => c.rows);
   const analytic = cases.filter((c) => c.plan.id.startsWith("initial-projection-"));
   const accelerationErrors = analytic.map(initialAccelerationError);
@@ -690,5 +705,119 @@ export function runFineTransientVelocityPilot(suite: FineTransientVelocitySuite 
     series,
     temporalChanges,
     cases: observations.map((c) => ({ plan: c.plan, rows: c.rows })),
+  };
+}
+
+export type FastTransientVelocitySuite = "smoke" | "spatial";
+
+export interface FastTransientProgress {
+  readonly caseId: string;
+  readonly completedSteps: number;
+  readonly totalSteps: number;
+}
+
+/** Bounded n64 follow-up; identical physical coefficients and common binary step. */
+export function runFastTransientVelocityCampaign(
+  suite: FastTransientVelocitySuite = "spatial",
+  onProgress?: (progress: FastTransientProgress) => void,
+) {
+  if (suite !== "smoke" && suite !== "spatial") {
+    throw new RangeError("Unsupported fast transient velocity suite.");
+  }
+  const cellsPerAxis = suite === "smoke" ? [4, 8, 16] : [8, 16, 32, 64];
+  const steps = suite === "smoke" ? 8 : 64;
+  const dtS = 1 / 512;
+  const durationS = steps * dtS;
+  const run = (n: number, pressureMethod: "separable-fft" | "separable-dct") => {
+    const id = ["fast-transient", pressureMethod, n, steps].join("-");
+    let completed = 0;
+    try {
+      return runCase(
+        {
+          id,
+          dimensionsM: [1, 1, 1],
+          shape: [n, n, n],
+          cellSizeM: 1 / n,
+          durationS,
+          steps,
+          axis: 0,
+          amplitudeK: AMPLITUDE_K,
+          meanK: REFERENCE_K,
+          options: { ...OPTIONS, thermalAdvectionScheme: "fct-ssprk2", pressureMethod },
+          rest: false,
+        },
+        (completedSteps) => {
+          completed = completedSteps;
+          onProgress?.({ caseId: id, completedSteps, totalSteps: steps });
+        },
+      );
+    } catch (reason) {
+      throw new Error(id + " failed after " + completed + " checked steps: " + String(reason), {
+        cause: reason,
+      });
+    }
+  };
+
+  // Complete the matched control before the expensive finest-grid case.
+  const mediumN = suite === "smoke" ? 8 : 32;
+  const dense = run(mediumN, "separable-dct");
+  const cases = cellsPerAxis.map((n) => run(n, "separable-fft"));
+  const fast = cases.find((c) => c.grid.shape[0] === mediumN)!;
+  const matched = difference(dense.snapshot, fast.snapshot);
+  // This is agreement between two implementations of the same discrete operator,
+  // not a spatial convergence acceptance threshold.
+  requireCase(
+    matched.temperatureRmsK <= 1e-8 && matched.velocityRmsMps <= 1e-10,
+    fast.plan,
+    "Dense and FFT matched discrete fields differ.",
+  );
+  const summarize = (group: readonly Case[], target: Grid) => {
+    const observations = group.map((c) => restrict(c, target));
+    const differences = observations.slice(1).map((c, i) => difference(observations[i]!, c));
+    return {
+      observationCellsPerAxis: target.shape[0],
+      cellsPerAxis: group.map((c) => c.grid.shape[0]),
+      differences,
+      temperatureRatio: positiveRatio(
+        differences[0]!.temperatureRmsK,
+        differences[1]!.temperatureRmsK,
+      ),
+      velocityRatio: positiveRatio(differences[0]!.velocityRmsMps, differences[1]!.velocityRmsMps),
+      regions: regionalVelocityDifferences(target, observations),
+    };
+  };
+  const series = [summarize(cases.slice(0, 3), cases[0]!.grid)];
+  if (suite === "spatial") {
+    series.push(summarize(cases.slice(1), cases[0]!.grid));
+    series.push(summarize(cases.slice(1), cases[1]!.grid));
+  }
+  const all = [dense, ...cases];
+  return {
+    schemaVersion: 1,
+    model: "sealed-fast-transient-velocity-campaign",
+    acceptance: "diagnostic-only",
+    suite,
+    cellsPerAxis,
+    durationS,
+    dtS,
+    steps,
+    scheme: "fct-ssprk2",
+    pressureMethod: "separable-fft",
+    viscosityM2S: OPTIONS.viscosityM2S,
+    diffusionLengthM: Math.sqrt(OPTIONS.viscosityM2S * durationS),
+    series,
+    matchedPressureMethods: { cellsPerAxis: mediumN, ...matched },
+    metrics: {
+      requestedSteps: all.length * steps,
+      acceptedSteps: all.reduce((sum, c) => sum + c.snapshot.work.accepted, 0),
+      maxDivergencePerS: Math.max(...all.flatMap((c) => c.rows.map((r) => r.maxDivergencePerS))),
+      maxDualDivergencePerS: Math.max(
+        ...all.flatMap((c) => c.rows.map((r) => r.maxDualDivergencePerS)),
+      ),
+      maxAbsRelativeEnergyError: Math.max(
+        ...all.flatMap((c) => c.rows.map((r) => Math.abs(r.relativeEnergyError))),
+      ),
+    },
+    cases: all.map((c) => ({ plan: c.plan, rows: c.rows })),
   };
 }
