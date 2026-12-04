@@ -4,7 +4,11 @@ import { performance } from "node:perf_hooks";
 import { runCubicCavityBenchmark } from "../dist/packages/experiments/src/index.js";
 
 const args = process.argv.slice(2);
-if (args.length < 4 || args.length > 6 || (args.length === 6 && args[5] !== "velocity-diagnostics")) {
+if (
+  args.length < 4 ||
+  args.length > 6 ||
+  (args.length === 6 && args[5] !== "velocity-diagnostics")
+) {
   throw new Error(
     "Usage: npm run experiment:cavity -- <Ra> <n> <stepsPerDiffusionTime> <duration> [donor-cell|fct-ssprk2] [velocity-diagnostics]",
   );
