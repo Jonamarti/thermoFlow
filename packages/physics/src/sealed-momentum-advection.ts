@@ -41,6 +41,17 @@ export interface MomentumAdvectionStep {
   readonly diagnostics: MomentumAdvectionDiagnostics;
 }
 
+export interface MomentumMixingDiagnostics {
+  readonly interiorDissipationW: Vector3;
+  readonly constraintAdjacentDissipationW: Vector3;
+  readonly volumeDefectPowerW: Vector3;
+  readonly kineticEnergyRateW: Vector3;
+  readonly totalInteriorDissipationW: number;
+  readonly totalConstraintAdjacentDissipationW: number;
+  readonly totalVolumeDefectPowerW: number;
+  readonly totalKineticEnergyRateW: number;
+}
+
 export interface SealedMomentumAdvection {
   readonly grid: SealedMacGrid;
   readonly densityKgM3: number;
@@ -49,6 +60,8 @@ export interface SealedMomentumAdvection {
   readonly maxOutgoingRatePerS: number;
   readonly maxCflStepS: number;
   readonly maxAllowedStepS: number;
+  /** Instantaneous semidiscrete energy derivative, not finite-step loss. */
+  diagnoseNumericalMixing(field: MacFaceField): MomentumMixingDiagnostics;
   step(field: MacFaceField, dtS: number): MomentumAdvectionStep;
 }
 
@@ -141,6 +154,63 @@ function tuple(values: Vector3): Vector3 {
   return Object.freeze([values[0], values[1], values[2]] as const);
 }
 
+function componentIndex(axis: Axis): Direction {
+  return axis === "x" ? 0 : axis === "y" ? 1 : 2;
+}
+
+function powerTotal(values: Vector3): number {
+  return finite(values[0] + values[1] + values[2]);
+}
+
+function diagnoseMixing(
+  grid: SealedMacGrid,
+  carrier: MacFaceField,
+  field: MacFaceField,
+  outgoing: MacFaceField,
+  incoming: MacFaceField,
+  mass: number,
+): MomentumMixingDiagnostics {
+  const interior: [number, number, number] = [0, 0, 0];
+  const interiorCorrection: [number, number, number] = [0, 0, 0];
+  const adjacent: [number, number, number] = [0, 0, 0];
+  const adjacentCorrection: [number, number, number] = [0, 0, 0];
+  const defect: [number, number, number] = [0, 0, 0];
+  const defectCorrection: [number, number, number] = [0, 0, 0];
+  visitPairs(grid, carrier, (axis, low, high, rate, lowActive, highActive) => {
+    if (rate === 0) return;
+    const i = componentIndex(axis);
+    const difference = finite(field[axis][high]! - field[axis][low]!);
+    const power = finite(0.5 * mass * Math.abs(rate) * difference ** 2);
+    if (lowActive && highActive) {
+      [interior[i], interiorCorrection[i]] = sumAdd(interior[i], interiorCorrection[i], power);
+    } else {
+      [adjacent[i], adjacentCorrection[i]] = sumAdd(adjacent[i], adjacentCorrection[i], power);
+    }
+  });
+  const derivative: [number, number, number] = [0, 0, 0];
+  for (const i of DIRECTIONS) {
+    const axis = AXES[i];
+    for (let j = 0; j < field[axis].length; j++) {
+      const value = field[axis][j]!;
+      if (value === 0) continue;
+      const divergence = finite(outgoing[axis][j]! - incoming[axis][j]!);
+      const power = finite(-0.5 * mass * divergence * value ** 2);
+      [defect[i], defectCorrection[i]] = sumAdd(defect[i], defectCorrection[i], power);
+    }
+    derivative[i] = finite(defect[i] - interior[i] - adjacent[i]);
+  }
+  return Object.freeze({
+    interiorDissipationW: tuple(interior),
+    constraintAdjacentDissipationW: tuple(adjacent),
+    volumeDefectPowerW: tuple(defect),
+    kineticEnergyRateW: tuple(derivative),
+    totalInteriorDissipationW: powerTotal(interior),
+    totalConstraintAdjacentDissipationW: powerTotal(adjacent),
+    totalVolumeDefectPowerW: powerTotal(defect),
+    totalKineticEnergyRateW: powerTotal(derivative),
+  });
+}
+
 /** Frozen-carrier donor-cell predictor on staggered momentum control volumes. */
 export function createSealedMomentumAdvection(
   grid: SealedMacGrid,
@@ -192,6 +262,10 @@ export function createSealedMomentumAdvection(
     maxOutgoingRatePerS,
     maxCflStepS,
     maxAllowedStepS,
+    diagnoseNumericalMixing(field: MacFaceField): MomentumMixingDiagnostics {
+      mac.divergence(field);
+      return diagnoseMixing(grid, carrier, field, outgoing, incoming, mass);
+    },
     step(field: MacFaceField, dtS: number): MomentumAdvectionStep {
       if (!Number.isFinite(dtS) || dtS < 0 || dtS > maxAllowedStepS) {
         throw new RangeError("Invalid or unstable momentum advection time step.");
