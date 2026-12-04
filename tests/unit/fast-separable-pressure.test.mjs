@@ -171,7 +171,9 @@ test("fast projection rejects unsupported shapes and bounded work, including no-
   input.x[grid.faceIndex("x", 1, 0, 0)] = 1;
   const before = new Float64Array(input.x);
   for (const maxFftWorkUnits of [0, NaN, MAX_PRESSURE_FFT_WORK_UNITS + 1]) {
-    assert.throws(() => projectSealedVelocityFastSeparable(grid, input, dt, rho, { maxFftWorkUnits }));
+    assert.throws(() =>
+      projectSealedVelocityFastSeparable(grid, input, dt, rho, { maxFftWorkUnits }),
+    );
   }
   assert.throws(
     () => projectSealedVelocityFastSeparable(grid, input, dt, rho, { maxFftWorkUnits: 1 }),

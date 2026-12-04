@@ -5,15 +5,14 @@ export const MAX_PRESSURE_FFT_WORK_UNITS = 24_000_000;
 const MAX_AXIS = 64;
 
 function finite(value: number): number {
-  if (!Number.isFinite(value)) throw new RangeError("Nonfinite fast separable pressure arithmetic.");
+  if (!Number.isFinite(value))
+    throw new RangeError("Nonfinite fast separable pressure arithmetic.");
   return value === 0 ? 0 : value;
 }
 
 export function validateFastPressureGrid(grid: SealedMacGrid): void {
   if (
-    grid.shape.some(
-      (n) => !Number.isSafeInteger(n) || n < 1 || n > MAX_AXIS || (n & (n - 1)) !== 0,
-    )
+    grid.shape.some((n) => !Number.isSafeInteger(n) || n < 1 || n > MAX_AXIS || (n & (n - 1)) !== 0)
   ) {
     throw new RangeError("Fast pressure requires power-of-two axes up to 64 cells.");
   }
@@ -119,7 +118,7 @@ function transform(input: Float64Array, stride: number, plan: Plan, inverse: boo
         output[start + offset + k * stride] = finite(
           inverse
             ? real[k]! / size
-            : (0.5 * (real[k]! * phaseCos[k]! + imag[k]! * phaseSin[k]!)) * scale[k]!,
+            : 0.5 * (real[k]! * phaseCos[k]! + imag[k]! * phaseSin[k]!) * scale[k]!,
         );
       }
     }
