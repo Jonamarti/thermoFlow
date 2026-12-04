@@ -9,7 +9,9 @@ if (args.length !== 4 && args.length !== 5) {
     "Usage: npm run experiment:cavity -- <Ra> <n> <stepsPerDiffusionTime> <duration> [donor-cell|fct-ssprk2]",
   );
 }
-const [rayleigh, cellsPerAxis, stepsPerDiffusionTime, durationDiffusionTimes] = args.slice(0, 4).map(Number);
+const [rayleigh, cellsPerAxis, stepsPerDiffusionTime, durationDiffusionTimes] = args
+  .slice(0, 4)
+  .map(Number);
 const thermalAdvectionScheme = args[4] ?? "donor-cell";
 const sha = process.env.GITHUB_SHA ?? "local";
 if (sha !== "local" && !/^[0-9a-f]{40}$/.test(sha)) throw new Error("Invalid experiment SHA.");
