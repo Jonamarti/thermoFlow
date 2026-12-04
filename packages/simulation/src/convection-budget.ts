@@ -103,7 +103,10 @@ export function addWork(a: ConvectionWork, b: ConvectionWork): ConvectionWork {
     ...(a.pressureTransformTerms === undefined && b.pressureTransformTerms === undefined
       ? {}
       : {
-          pressureTransformTerms: addCount(a.pressureTransformTerms ?? 0, b.pressureTransformTerms ?? 0),
+          pressureTransformTerms: addCount(
+            a.pressureTransformTerms ?? 0,
+            b.pressureTransformTerms ?? 0,
+          ),
         }),
   });
 }
