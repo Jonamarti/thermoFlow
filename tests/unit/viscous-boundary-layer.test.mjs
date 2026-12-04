@@ -151,7 +151,9 @@ test(
     const coarseTime = run(64, 64);
     const fineTime = spatial.at(-1);
     const temporalRatio = coarseTime.temporalRmsMps / fineTime.temporalRmsMps;
-    t.diagnostic(JSON.stringify({ kind: "viscous-wall-layer", spatial, coarseTime, temporalRatio }));
+    t.diagnostic(
+      JSON.stringify({ kind: "viscous-wall-layer", spatial, coarseTime, temporalRatio }),
+    );
     for (let i = 1; i < spatial.length; i++) {
       assert.ok(spatial[i].continuumRmsMps < spatial[i - 1].continuumRmsMps);
       assert.ok(spatial[i].wallRmsMps < spatial[i - 1].wallRmsMps);
