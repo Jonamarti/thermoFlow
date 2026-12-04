@@ -8,6 +8,8 @@ export {
   runConvectionBenchmark,
   runFineTransientVelocityPilot,
   runFastTransientVelocityCampaign,
+  runFastTemporalVelocitySensitivity,
+  type FastTemporalVelocitySuite,
   type FastTransientVelocitySuite,
   type FastTransientProgress,
   type FineTransientVelocitySuite,

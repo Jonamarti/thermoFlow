@@ -821,3 +821,166 @@ export function runFastTransientVelocityCampaign(
     cases: all.map((c) => ({ plan: c.plan, rows: c.rows })),
   };
 }
+
+export type FastTemporalVelocitySuite = "smoke" | "temporal";
+
+/** Two common time steps, four nested grids; no imposed convergence rate. */
+export function runFastTemporalVelocitySensitivity(
+  suite: FastTemporalVelocitySuite = "temporal",
+  onProgress?: (progress: FastTransientProgress) => void,
+) {
+  if (suite !== "smoke" && suite !== "temporal") {
+    throw new RangeError("Unsupported fast temporal sensitivity suite.");
+  }
+  const cellsPerAxis = suite === "smoke" ? [4, 8, 16] : [8, 16, 32, 64];
+  const coarseSteps = suite === "smoke" ? 4 : 64;
+  const fineSteps = 2 * coarseSteps;
+  const coarseDtS = 1 / 512;
+  const fineDtS = coarseDtS / 2;
+  const durationS = coarseSteps * coarseDtS;
+
+  const run = (n: number, steps: number) => {
+    const id = ["fast-temporal", n, steps].join("-");
+    let completed = 0;
+    try {
+      return runCase(
+        {
+          id,
+          dimensionsM: [1, 1, 1],
+          shape: [n, n, n],
+          cellSizeM: 1 / n,
+          durationS,
+          steps,
+          axis: 0,
+          amplitudeK: AMPLITUDE_K,
+          meanK: REFERENCE_K,
+          options: {
+            ...OPTIONS,
+            thermalAdvectionScheme: "fct-ssprk2",
+            pressureMethod: "separable-fft",
+          },
+          rest: false,
+        },
+        (completedSteps) => {
+          completed = completedSteps;
+          onProgress?.({ caseId: id, completedSteps, totalSteps: steps });
+        },
+      );
+    } catch (reason) {
+      throw new Error(id + " failed after " + completed + " checked steps: " + String(reason), {
+        cause: reason,
+      });
+    }
+  };
+
+  const paired = cellsPerAxis.map((n) => ({
+    coarse: run(n, coarseSteps),
+    fine: run(n, fineSteps),
+  }));
+  const finest = paired.at(-1)!;
+  const next = paired.at(-2)!;
+  // Common lower-resolution supports plus the native finest grid.
+  const supports = [
+    ...paired.slice(0, -1).map((pair) => pair.coarse.grid),
+    finest.coarse.grid,
+  ];
+  const temporalChanges = paired.flatMap(({ coarse, fine }) =>
+    supports
+      .filter((target) => target.shape[0] <= coarse.grid.shape[0])
+      .map((target) => ({
+        cellsPerAxis: coarse.grid.shape[0],
+        observationCellsPerAxis: target.shape[0],
+        ...difference(restrict(coarse, target), restrict(fine, target)),
+      })),
+  );
+  const spatialChanges = supports
+    .filter((target) => target.shape[0] <= next.coarse.grid.shape[0])
+    .map((target) => {
+      const low = restrict(next.coarse, target);
+      const high = restrict(finest.coarse, target);
+      const lowFine = restrict(next.fine, target);
+      const highFine = restrict(finest.fine, target);
+      const coarseSpatial = difference(low, high);
+      const fineSpatial = difference(lowFine, highFine);
+      const highTemporal = difference(high, highFine);
+      const lowTemporal = difference(low, lowFine);
+      return {
+        cellsPerAxis: [next.coarse.grid.shape[0], finest.coarse.grid.shape[0]],
+        observationCellsPerAxis: target.shape[0],
+        coarseSpatial,
+        fineSpatial,
+        highTemporal,
+        lowTemporal,
+        highTemporalToCoarseSpatialVelocityRatio: positiveRatio(
+          highTemporal.velocityRmsMps,
+          coarseSpatial.velocityRmsMps,
+        ),
+        highTemporalToCoarseSpatialTemperatureRatio: positiveRatio(
+          highTemporal.temperatureRmsK,
+          coarseSpatial.temperatureRmsK,
+        ),
+        fineToCoarseSpatialVelocityRatio: positiveRatio(
+          fineSpatial.velocityRmsMps,
+          coarseSpatial.velocityRmsMps,
+        ),
+        fineToCoarseSpatialTemperatureRatio: positiveRatio(
+          fineSpatial.temperatureRmsK,
+          coarseSpatial.temperatureRmsK,
+        ),
+      };
+    });
+
+  const spatialSeries = [
+    { dtS: coarseDtS, cases: paired.map((pair) => pair.coarse) },
+    { dtS: fineDtS, cases: paired.map((pair) => pair.fine) },
+  ].flatMap(({ dtS, cases }) => {
+    const group = cases.slice(-3);
+    return supports
+      .filter((target) => target.shape[0] <= group[0]!.grid.shape[0])
+      .map((target) => {
+        const observations = group.map((c) => restrict(c, target));
+        const first = difference(observations[0]!, observations[1]!);
+        const second = difference(observations[1]!, observations[2]!);
+        return {
+          dtS,
+          observationCellsPerAxis: target.shape[0],
+          cellsPerAxis: group.map((c) => c.grid.shape[0]),
+          differences: [first, second],
+          temperatureRatio: positiveRatio(first.temperatureRmsK, second.temperatureRmsK),
+          velocityRatio: positiveRatio(first.velocityRmsMps, second.velocityRmsMps),
+          regions: regionalVelocityDifferences(target, observations),
+        };
+      });
+  });
+  const all = paired.flatMap((pair) => [pair.coarse, pair.fine]);
+  return {
+    schemaVersion: 1,
+    model: "sealed-fast-temporal-velocity-sensitivity",
+    acceptance: "diagnostic-only",
+    suite,
+    cellsPerAxis,
+    durationS,
+    coarseDtS,
+    fineDtS,
+    coarseSteps,
+    fineSteps,
+    scheme: "fct-ssprk2",
+    pressureMethod: "separable-fft",
+    viscosityM2S: OPTIONS.viscosityM2S,
+    temporalChanges,
+    spatialChanges,
+    spatialSeries,
+    metrics: {
+      requestedSteps: cellsPerAxis.length * (coarseSteps + fineSteps),
+      acceptedSteps: all.reduce((sum, c) => sum + c.snapshot.work.accepted, 0),
+      maxDivergencePerS: Math.max(...all.flatMap((c) => c.rows.map((r) => r.maxDivergencePerS))),
+      maxDualDivergencePerS: Math.max(
+        ...all.flatMap((c) => c.rows.map((r) => r.maxDualDivergencePerS)),
+      ),
+      maxAbsRelativeEnergyError: Math.max(
+        ...all.flatMap((c) => c.rows.map((r) => Math.abs(r.relativeEnergyError))),
+      ),
+    },
+    cases: all.map((c) => ({ plan: c.plan, rows: c.rows })),
+  };
+}

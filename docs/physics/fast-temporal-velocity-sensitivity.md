@@ -1,0 +1,15 @@
+# M03-B — Fast coupled n64 temporal sensitivity
+
+Refs #4/#29/#55/#66/#70/#71. The first successful FFT campaign at dt=1/512 s showed the n16/32/64 spatial velocity differences decreasing by a ratio of 2.4024 on n8 support and 2.4284 on n16 support. The same-grid n32 dense/FFT difference was negligible. The earlier n32 temporal sensitivity was small relative to the spatial differences. The new campaign tests whether the favorable spatial trend persists when time steps are halved at n64 as well. This is diagnostic only; not a formal convergence-order claim or a new acceptance threshold.
+
+## Matched plans
+
+Original sealed unit cube, exact lateral cosine temperature cell averages, FCT, original viscosity and conductivity, gravity and FFT projection. Each of n8/16/32/64 runs at dt=1/512 (64 steps) and dt=1/1024 (128 steps) to the same t=.125 s: eight cases, 768 requested steps. The smoke suite uses n4/8/16, four/eight steps to t=1/128 s, 36 requested steps. All calls advance exactly one fixed step with the original physical schedule, thermal/mechanical balances, impermeability, residual/dual divergence, stability, finite fields and work checks. No retries or budget changes are admitted in the campaign.
+
+Use the same checked case runner, cell-volume and aligned face-area restriction and regional norms as #71. For each mesh report temporal RMS differences on all nested supports including native support. Compare the last spatial pair on every common support (n8/16/32 in the full campaign) for both step sizes, the finest-grid temporal-to-coarse-spatial RMS ratio for temperature and velocity, and fine-to-coarse spatial difference ratios. Report the last three-grid spatial velocity and temperature ratios and signed regional differences at both time steps on common n8/n16 supports. Recompute the coarse campaign in the same run rather than substituting historical rounded values. Compare coarse observations to the already archived #71 evidence during review.
+
+## Interpretation and computational bounds
+
+Use a separate, bounded 60-minute CI diagnostic workflow; all physical solver limits remain unchanged. Print sampled progress and RSS, archive JSON/CSV provenance and any recoverable failure; an OOM or timeout may leave only logs. Work totals are separate algorithmic counters, not FLOPS or comparable runtimes. No fallback to a relaxed tolerance or changed physical plan. Temporal sensitivity on two time steps is not a proof of asymptotic time convergence, nor an exact reference solution. Do not prescribe a favorable ratio or declare global validation based only on this campaign. The manufactured-wall evidence in #72 is a separate issue to assess during M03-B acceptance, not a basis for modifying the current operator in this experiment.
+
+Preserve prior experiments and their output shapes. No changes to physical equations, viscosity wall closure, pressure methods, defaults or open geometry. After current-base evidence, review the actual #29 acceptance criteria and identify any remaining limitations before deciding whether to proceed to #63.
