@@ -6,6 +6,8 @@ export { runDiffusionBenchmark } from "./diffusion-benchmark.js";
 
 export {
   runConvectionBenchmark,
+  runFineTransientVelocityPilot,
+  type FineTransientVelocitySuite,
   runTransientVelocityRefinement,
   type TransientVelocitySuite,
 } from "./convection-benchmark.js";
