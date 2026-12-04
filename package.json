@@ -17,6 +17,7 @@
     "experiment:diffusion": "node scripts/diffusion-experiment.mjs",
     "experiment:convection": "node scripts/convection-experiment.mjs",
     "experiment:cavity": "node scripts/cubic-cavity-experiment.mjs",
+    "experiment:robin": "node scripts/robin-cooling-experiment.mjs",
     "check:architecture": "node scripts/check-boundaries.mjs",
     "lint": "biome lint .",
     "format": "biome format --write .",
