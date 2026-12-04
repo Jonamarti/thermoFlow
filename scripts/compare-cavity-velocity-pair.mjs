@@ -101,7 +101,10 @@ async function main() {
     ),
     "requested file configuration",
   );
-  await writeFile(stem + "-paired-velocity-diagnostics.json", JSON.stringify(summary, null, 2) + "\n");
+  await writeFile(
+    stem + "-paired-velocity-diagnostics.json",
+    JSON.stringify(summary, null, 2) + "\n",
+  );
   console.log(JSON.stringify(summary));
 }
 
