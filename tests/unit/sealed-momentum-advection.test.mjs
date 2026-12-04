@@ -297,7 +297,6 @@ test("pressure correction of a cancelling gradient meets both transport contract
   }
 });
 
-
 test("momentum mixing separates the analytic constrained-node dissipation", () => {
   const grid = box(2, 2, 1, 1);
   const u = loop(grid);
@@ -328,7 +327,8 @@ function verifyEulerEnergyIdentity(grid, carrier, field) {
         quadratic += 0.5 * mass * (result.velocity[axis][i] - field[axis][i]) ** 2;
       }
     }
-    const change = result.diagnostics.finalKineticEnergyJ - result.diagnostics.initialKineticEnergyJ;
+    const change =
+      result.diagnostics.finalKineticEnergyJ - result.diagnostics.initialKineticEnergyJ;
     near(change, dt * d.totalKineticEnergyRateW + quadratic);
   }
   return d;
