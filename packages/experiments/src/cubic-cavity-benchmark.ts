@@ -6,12 +6,14 @@ import {
 } from "../../domain/src/index.js";
 import {
   SealedConvectionSimulation,
+  diagnoseConvectionVelocityDissipation,
   type ConvectionSnapshot,
   type SealedConvectionOptions,
   type ThermalAdvectionScheme,
 } from "../../simulation/src/index.js";
 import { diagnoseDonorCellThermalMixing } from "./thermal-mixing-diagnostics.js";
 import { estimateIsothermalXWallPower } from "./wall-reconstruction.js";
+import { diagnoseVelocityPeakSampling } from "./velocity-peak-sampling.js";
 
 const AXES = ["x", "y", "z"] as const;
 const H = 1;
@@ -230,8 +232,33 @@ function verify(simulation: SealedConvectionSimulation, s: ConvectionSnapshot): 
   }
 }
 
+function observeFinalVelocity(
+  simulation: SealedConvectionSimulation,
+  state: ConvectionSnapshot,
+  approximateSteady: boolean,
+) {
+  const peaks = diagnoseVelocityPeakSampling(simulation.grid, state.velocity);
+  return Object.freeze({
+    elapsedS: state.elapsedS,
+    comparisonStatus: approximateSteady ? "steady-screening-only" : "transient-ineligible",
+    dissipation: diagnoseConvectionVelocityDissipation(simulation.grid, state),
+    peaks,
+    bestLineVelocityStar: Object.freeze({
+      x: peaks.x.bestLineValueMps / VELOCITY_SCALE_MPS,
+      y: peaks.y.bestLineValueMps / VELOCITY_SCALE_MPS,
+      z: peaks.z.bestLineValueMps / VELOCITY_SCALE_MPS,
+    }),
+  });
+}
+
 /** Fixed-horizon reference comparison; transient output cannot qualify as a steady benchmark. */
-export function runCubicCavityBenchmark(input: CubicCavityConfig) {
+export function runCubicCavityBenchmark(
+  input: CubicCavityConfig,
+  includeFinalVelocityDiagnostics = false,
+) {
+  if (typeof includeFinalVelocityDiagnostics !== "boolean") {
+    throw new RangeError("Invalid cavity velocity diagnostic selector.");
+  }
   const config = checkConfig(input);
   const n = config.cellsPerAxis;
   const dtS = TIME_SCALE_S / config.stepsPerDiffusionTime;
@@ -318,7 +345,11 @@ export function runCubicCavityBenchmark(input: CubicCavityConfig) {
     vMax: (final.vMax - reference.vMax) / reference.vMax,
     wMax: (final.wMax - reference.wMax) / reference.wMax,
   };
+  const finalVelocityDiagnostics = includeFinalVelocityDiagnostics
+    ? observeFinalVelocity(simulation, previous, approximateSteady)
+    : null;
   return {
+    ...(finalVelocityDiagnostics === null ? {} : { finalVelocityDiagnostics }),
     schemaVersion: 1,
     model: "sealed-3d-cubic-cavity",
     config,
