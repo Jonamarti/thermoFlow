@@ -601,7 +601,9 @@ export function runFineTransientVelocityPilot(suite: FineTransientVelocitySuite 
   const run = (n: number, requestedSteps: number) => {
     try {
       return runCase({
-        id: direct ? ["fine-transient-dct", n, requestedSteps].join("-") : "fine-transient-fct-" + n,
+        id: direct
+          ? ["fine-transient-dct", n, requestedSteps].join("-")
+          : "fine-transient-fct-" + n,
         dimensionsM: [1, 1, 1],
         shape: [n, n, n],
         cellSizeM: 1 / n,
@@ -619,7 +621,12 @@ export function runFineTransientVelocityPilot(suite: FineTransientVelocitySuite 
       });
     } catch (reason) {
       throw new Error(
-        "Fine transient velocity pilot failed at n=" + n + ", steps=" + requestedSteps + ": " + String(reason),
+        "Fine transient velocity pilot failed at n=" +
+          n +
+          ", steps=" +
+          requestedSteps +
+          ": " +
+          String(reason),
         { cause: reason },
       );
     }

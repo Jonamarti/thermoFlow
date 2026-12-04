@@ -71,7 +71,11 @@ export interface ConvectionState {
 }
 
 type Attempt =
-  | { readonly accepted: false; readonly capS: number; readonly projection: ConvectionProjectionDiagnostics }
+  | {
+      readonly accepted: false;
+      readonly capS: number;
+      readonly projection: ConvectionProjectionDiagnostics;
+    }
   | {
       readonly accepted: true;
       readonly state: ConvectionState;
