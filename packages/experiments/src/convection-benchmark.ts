@@ -441,3 +441,129 @@ export function runConvectionBenchmark() {
     cases: cases.map((c) => ({ plan: c.plan, rows: c.rows })),
   };
 }
+
+export type TransientVelocitySuite = "baseline" | "matrix";
+
+function positiveRatio(a: number, b: number): number | null {
+  const ratio = a / b;
+  return b > 0 && Number.isFinite(ratio) ? ratio : null;
+}
+
+function regionalVelocityDifferences(grid: Grid, observations: readonly Observation[]) {
+  const [coarse, medium, fine] = observations;
+  if (!coarse || !medium || !fine) throw new Error("Missing refinement observation.");
+  return DIRECTIONS.flatMap((normal) => {
+    const axis = AXES[normal];
+    return [true, false].map((wallAdjacent) => {
+      let count = 0;
+      let firstSquares = 0;
+      let secondSquares = 0;
+      let dot = 0;
+      for (let i = 0; i < grid.faceCounts[axis]; i++) {
+        const face = grid.faceInfo(axis, i);
+        if (face.boundary === "sealed") continue;
+        const p = face.coordinates;
+        const near = DIRECTIONS.some((a) =>
+          a === normal
+            ? p[a] === 1 || p[a] === grid.shape[a] - 1
+            : p[a] === 0 || p[a] === grid.shape[a] - 1,
+        );
+        if (near !== wallAdjacent) continue;
+        const first = medium.velocity[axis][i]! - coarse.velocity[axis][i]!;
+        const second = fine.velocity[axis][i]! - medium.velocity[axis][i]!;
+        firstSquares += first ** 2;
+        secondSquares += second ** 2;
+        dot += first * second;
+        count++;
+      }
+      const firstRms = Math.sqrt(firstSquares / count);
+      const secondRms = Math.sqrt(secondSquares / count);
+      return {
+        axis,
+        region: wallAdjacent ? "wall-adjacent" : "interior",
+        count,
+        firstRmsMps: count === 0 ? null : firstRms,
+        secondRmsMps: count === 0 ? null : secondRms,
+        ratio: positiveRatio(firstRms, secondRms),
+        differenceCosine: positiveRatio(dot, Math.sqrt(firstSquares * secondSquares)),
+      };
+    });
+  });
+}
+
+/** Diagnostic-only self-refinement; preserve the original benchmark and all physical gates. */
+export function runTransientVelocityRefinement(suite: TransientVelocitySuite = "matrix") {
+  if (suite !== "baseline" && suite !== "matrix") {
+    throw new RangeError("Unsupported transient velocity diagnostic suite.");
+  }
+  const specs = (["donor-cell", "fct-ssprk2"] as const).flatMap((scheme) =>
+    [0.01, 0].flatMap((viscosityM2S) => [8, 16].map((steps) => ({ scheme, viscosityM2S, steps }))),
+  );
+  const families = (suite === "baseline" ? specs.slice(0, 1) : specs).map((spec) => {
+    const cases = [4, 8, 16].map((n) =>
+      runCase({
+        id: [spec.scheme, spec.viscosityM2S, spec.steps, n].join("-"),
+        dimensionsM: [1, 1, 1],
+        shape: [n, n, n],
+        cellSizeM: 1 / n,
+        durationS: 0.125,
+        steps: spec.steps,
+        axis: 0,
+        amplitudeK: AMPLITUDE_K,
+        meanK: REFERENCE_K,
+        options: {
+          ...OPTIONS,
+          viscosityM2S: spec.viscosityM2S,
+          thermalAdvectionScheme: spec.scheme,
+        },
+        rest: false,
+      }),
+    );
+    const grid = cases[0]!.grid;
+    const observations = cases.map((c) => restrict(c, grid));
+    const differences = observations.slice(1).map((c, i) => difference(observations[i]!, c));
+    const first = differences[0]!;
+    const second = differences[1]!;
+    return {
+      spec,
+      observations,
+      report: {
+        ...spec,
+        dtS: 0.125 / spec.steps,
+        differences,
+        temperatureRatio: positiveRatio(first.temperatureRmsK, second.temperatureRmsK),
+        velocityRatio: positiveRatio(first.velocityRmsMps, second.velocityRmsMps),
+        regions: regionalVelocityDifferences(grid, observations),
+        cases: cases.map((c) => ({ plan: c.plan, rows: c.rows })),
+      },
+    };
+  });
+  const temporalChanges = families
+    .filter((f) => f.spec.steps === 8)
+    .flatMap((f) => {
+      const finer = families.find(
+        (candidate) =>
+          candidate.spec.steps === 16 &&
+          candidate.spec.scheme === f.spec.scheme &&
+          candidate.spec.viscosityM2S === f.spec.viscosityM2S,
+      );
+      if (!finer) return [];
+      return [4, 8, 16].map((cellsPerAxis, i) => ({
+        scheme: f.spec.scheme,
+        viscosityM2S: f.spec.viscosityM2S,
+        cellsPerAxis,
+        ...difference(f.observations[i]!, finer.observations[i]!),
+      }));
+    });
+  return {
+    schemaVersion: 1,
+    model: "sealed-transient-velocity-refinement",
+    acceptance: "diagnostic-only",
+    suite,
+    cellsPerAxis: [4, 8, 16],
+    observationCellsPerAxis: 4,
+    durationS: 0.125,
+    families: families.map((f) => f.report),
+    temporalChanges,
+  };
+}

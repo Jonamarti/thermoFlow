@@ -42,11 +42,17 @@ export function thermalLayer(
     case "advection":
       return {
         field: diagnostics.advectiveFluxWm2,
-        label: "Flujo advectivo de energía interna",
+        label:
+          diagnostics.advectiveFluxScheme === "donor-cell-reference"
+            ? "Flujo advectivo · referencia Donor-cell"
+            : "Flujo advectivo de energía interna",
         unit: "W/m²",
         fixedHigh: 150000,
         explanation:
-          "Transporte de energía interna absoluta por el aire (ρ·cv·T). No es potencia de calefacción ni una medida de confort.",
+          "Transporte de energía interna absoluta por el aire (ρ·cv·T). No es potencia de calefacción ni una medida de confort." +
+          (diagnostics.advectiveFluxScheme === "donor-cell-reference"
+            ? " Referencia instantánea Donor-cell sobre el estado FCT; no es el flujo integrado de sus etapas."
+            : ""),
       };
   }
 }

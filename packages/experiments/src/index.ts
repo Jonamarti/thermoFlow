@@ -4,7 +4,11 @@ export {
 } from "./diffusion-config.js";
 export { runDiffusionBenchmark } from "./diffusion-benchmark.js";
 
-export { runConvectionBenchmark } from "./convection-benchmark.js";
+export {
+  runConvectionBenchmark,
+  runTransientVelocityRefinement,
+  type TransientVelocitySuite,
+} from "./convection-benchmark.js";
 
 export { runThermalBoundaryBenchmark } from "./thermal-boundary-benchmark.js";
 
