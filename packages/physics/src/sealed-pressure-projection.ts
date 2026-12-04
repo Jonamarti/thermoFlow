@@ -1,5 +1,6 @@
 import type { SealedMacGrid } from "../../mesh/src/index.js";
 import { createSealedMacOperators, type MacFaceField } from "./sealed-mac-operators.js";
+import { MAX_PRESSURE_TRANSFORM_TERMS, solveSeparablePressure } from "./sealed-pressure-separable.js";
 
 export const MAX_PRESSURE_ITERATIONS = 1000;
 export const MAX_PRESSURE_FACE_VISITS = 20_000_000;
@@ -35,6 +36,20 @@ export interface PressureProjection {
   readonly pressurePa: Float64Array;
   readonly correctionPotentialM2S: Float64Array;
   readonly diagnostics: ProjectionDiagnostics;
+}
+
+export interface SeparableProjectionOptions extends ProjectionOptions {
+  readonly maxTransformTerms?: number;
+}
+
+export interface SeparablePressureProjection extends PressureProjection {
+  /** Direct basis/transform/modal terms; not comparable to matrix face visits. */
+  readonly transformTerms: number;
+}
+
+interface SeparableWork {
+  readonly maxTerms: number;
+  terms: number;
 }
 
 function finite(value: number): number {
@@ -106,6 +121,33 @@ export function projectSealedVelocity(
   densityKgM3: number,
   options: ProjectionOptions = {},
 ): PressureProjection {
+  return project(grid, predictor, dtS, densityKgM3, options);
+}
+
+/** Explicit isolated direct reference; the coupled clock continues to use CG. */
+export function projectSealedVelocitySeparable(
+  grid: SealedMacGrid,
+  predictor: MacFaceField,
+  dtS: number,
+  densityKgM3: number,
+  options: SeparableProjectionOptions = {},
+): SeparablePressureProjection {
+  const work = {
+    maxTerms: checkedLimit(options.maxTransformTerms, MAX_PRESSURE_TRANSFORM_TERMS),
+    terms: 0,
+  };
+  const result = project(grid, predictor, dtS, densityKgM3, options, work);
+  return Object.freeze({ ...result, transformTerms: work.terms });
+}
+
+function project(
+  grid: SealedMacGrid,
+  predictor: MacFaceField,
+  dtS: number,
+  densityKgM3: number,
+  options: ProjectionOptions,
+  separable?: SeparableWork,
+): PressureProjection {
   if (!Number.isFinite(dtS) || dtS <= 0 || !Number.isFinite(densityKgM3) || densityKgM3 <= 0) {
     throw new RangeError("Pressure projection requires positive finite time and density.");
   }
@@ -160,7 +202,16 @@ export function projectSealedVelocity(
   };
   let trueResidual = new Float64Array(rhs);
 
-  if (initialNorm > tolerance) {
+  if (initialNorm > tolerance && separable !== undefined) {
+    const direct = solveSeparablePressure(grid, compatible, separable.maxTerms);
+    separable.terms = direct.transformTerms;
+    q.set(direct.q);
+    center(q);
+    trueResidual = difference(rhs, apply(q));
+    if (normInf(trueResidual) > tolerance / 2) {
+      throw new RangeError("Separable pressure projection failed true residual check.");
+    }
+  } else if (initialNorm > tolerance) {
     let residual = new Float64Array(compatible);
     let direction = new Float64Array(residual);
     let rr = dot(residual, residual);

@@ -1,0 +1,17 @@
+# M03-B — Isolated separable Neumann pressure reference
+
+Refs #4/#29/#55/#65/#66. Fine coupled pilot CI 47418652070 fails at n32 on the existing 20M matrix-face-visit budget. This is a computational blocker, not physical nonconvergence. Do not increase the existing CG budget or relax residuals. The current cell-centered pressure matrix on the sealed uniform-spacing rectangular MAC grid is a Kronecker sum of one-dimensional Neumann operators. An independent direct spectral solve is possible without changing the physical discretization.
+
+## Derivation
+
+For axis a of n cells and spacing h, the orthonormal basis is B[k,j] = sqrt((k=0?1:2)/n) cos(pi k (j+1/2)/n), k,j=0..n-1. The endpoint rows have only one neighbor, so these half-cell cosine samples are eigenvectors of the same homogeneous-Neumann negative Laplacian: lambda[k]=4 sin²(pi k/(2n))/h². This includes n=1 (constant mode only) and anisotropic spacing. In 3D the basis is the tensor product and eigenvalues add. This is NOT a periodic FFT, an open-boundary solver, or a new stencil.
+
+Compute compatible b from the unchanged divergence and mean-compatibility check. Apply B along each dimension, set only the all-zero mode to zero, divide every other coefficient by the sum of its eigenvalues, then apply B-transpose in reverse order. Recenter q and calculate the true residual against the ORIGINAL b with the original negativeLaplacian. Require the existing internal residual <=tau/2 and final residual and independently evaluated corrected divergence <=tau; preserve velocity correction, pressure units, gauge, kinetic energy, ownership and impermeable wall checks. If arithmetic or a budget fails, reject; no fallback or relaxation. Zero/already-solenoidal input takes the original shortcut.
+
+## Work and scope
+
+The named isolated API projectSealedVelocitySeparable is opt-in. The existing projectSealedVelocity and coupled clock continue to use original CG, including diagnostics and defaults. Count direct basis entries, eigenvalues, modal entries and each dot-product term: sum(n_a²+n_a)+N+2N sum(n_a), charged before allocating bases or transforms. Cap at 8,000,000 terms, optionally lower; n32 is 6,327,392 terms, n64 exceeds cap. This counter is NOT equivalent to CG face visits or measured runtime. Retain the original face-visit cap independently for the true residual scan and report actual matrixFaceVisits. No CG iterations for direct method; report transformTerms separately. O(N sum n_a) work, bounded O(N+sum n_a²) memory, no FFT dependencies. No claim this is the best production algorithm.
+
+## Independent tests
+
+Compare two-cell analytical pressure, anisotropic arbitrary predictor and a mixed circulation/gradient case to independent expectations and CG. Verify the original D/G residual, gauge, wall normals, energy and deterministic independent ownership. For n32 use an actual buoyancy predictor for the original lateral cosine initial field at dt=1/256 s and the strict coupled divergence cap (5e-11 /s); verify conservation and corrected circulation and exact work count. Test invalid limits, transform and residual work exhaustion, trivial no-work, nonfinite and leaking inputs. No coupling in this PR. If isolated candidate passes, separately design explicit coupled option and per-attempt/per-advance transform budget/diagnostics; then rerun #66 without modifying the original failing CG evidence. No default changes or openings.
