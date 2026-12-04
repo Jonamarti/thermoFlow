@@ -37,6 +37,57 @@ test(
         Number(await page.locator("#flow-arrows").getAttribute("data-arrows"));
       const lines = async () =>
         Number(await page.locator("#flow-arrows").getAttribute("data-streamlines"));
+      // The interactive default is explicit FCT; historical assertions below select donor-cell.
+      const scheme = page.locator("#flow-scheme");
+      const activeScheme = page.locator("#flow-method-active");
+      const method = () => activeScheme.getAttribute("data-scheme");
+      assert.equal(await scheme.inputValue(), "fct-ssprk2");
+      assert.equal(await method(), "fct-ssprk2");
+      await page.locator("#flow-run").click();
+      assert.equal(await scheme.isDisabled(), true);
+      await page.locator("#flow-run").click();
+      assert.equal(await scheme.isEnabled(), true);
+      await page.locator("#flow-reset").click();
+      assert.equal(await method(), "fct-ssprk2");
+      await page.locator("#flow-step").click();
+      assert.equal(await seconds(), 0.25);
+      assert.ok((await speed()) > 0);
+      await page.locator("#flow-mode").selectOption("advection");
+      assert.match(await page.locator("#flow-vector-label").textContent(), /referencia Donor-cell/);
+      assert.match(await page.locator("#flow-vector-note").textContent(), /no es el flujo integrado/);
+      await page.locator("#flow-boundary-surface").selectOption("floor");
+      await page.locator("#flow-boundary-kind").selectOption("flux");
+      await page.locator("#flow-boundary-value").fill("50");
+      await page.locator("#flow-boundary-apply").click();
+      await page.locator("#flow-step").click();
+      const net = page.locator("#flow-boundary-net-energy");
+      assert.ok(Math.abs(Number(await net.getAttribute("data-value")) - 150) < 1e-8);
+      await scheme.selectOption("donor-cell");
+      assert.equal(await method(), "donor-cell");
+      assert.equal(await seconds(), 0);
+      assert.equal(await speed(), 0);
+      assert.equal(Number(await net.getAttribute("data-value")), 0);
+      assert.ok(
+        Math.abs(
+          Number(await page.locator("#flow-boundary-net-power").getAttribute("data-value")) - 600,
+        ) < 1e-8,
+      );
+      assert.equal(await page.locator("#flow-tracer-points").getAttribute("data-sample-time"), "0");
+      assert.equal(await page.locator('#flow-mode option[value="pressure"]').isDisabled(), true);
+      assert.doesNotMatch(await page.locator("#flow-vector-label").textContent(), /referencia/);
+      await scheme.selectOption("fct-ssprk2");
+      assert.equal(await method(), "fct-ssprk2");
+      await page.locator("#flow-case").selectOption("uniform");
+      assert.equal(await method(), "fct-ssprk2");
+      assert.equal(await seconds(), 0);
+      await page.locator("#flow-step").click();
+      assert.equal(await speed(), 0);
+      await scheme.selectOption("donor-cell");
+      await page.locator("#flow-case").selectOption("lateral");
+      await page.locator("#flow-mode").selectOption("temperature");
+      assert.equal(await method(), "donor-cell");
+      assert.equal(await seconds(), 0);
+
       const streamlinePath = page.locator("#flow-streamline-path");
       const toggle = page.locator("#flow-streamlines");
       await toggle.check();
