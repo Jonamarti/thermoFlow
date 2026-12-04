@@ -16,3 +16,10 @@ export {
   diagnoseDonorCellThermalMixing,
   type ThermalMixingDiagnostics,
 } from "./thermal-mixing-diagnostics.js";
+
+export {
+  diagnoseVelocityPeakSampling,
+  type ComponentVelocityPeak,
+  type VelocityPeakSample,
+  type VelocityPeakLineFit,
+} from "./velocity-peak-sampling.js";
