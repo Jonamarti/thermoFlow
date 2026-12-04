@@ -133,9 +133,7 @@ function run(n: number, profile: Profile) {
         }
         const p = face.coordinates;
         const adjacent = (a: number) =>
-          a === normal
-            ? p[a]! === 1 || p[a]! === n - 1
-            : p[a]! === 0 || p[a]! === n - 1;
+          a === normal ? p[a]! === 1 || p[a]! === n - 1 : p[a]! === 0 || p[a]! === n - 1;
         const category = adjacent(1)
           ? "y-wall"
           : DIRECTIONS.some(adjacent)
