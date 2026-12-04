@@ -182,6 +182,16 @@ function checkState(plan: Plan, grid: Grid, s: ConvectionSnapshot, index: number
       }
     }
   }
+  if (plan.options.pressureMethod === "separable-dct") {
+    requireCase(
+      s.work.pressureIterations === 0 &&
+        s.work.pressureTransformTerms !== undefined &&
+        s.lastAdvance.pressureTransformTerms !== undefined &&
+        (index === 0 || last?.projection.transformTerms === s.lastAdvance.pressureTransformTerms),
+      plan,
+      "Direct pressure work accounting.",
+    );
+  }
   return {
     caseId: plan.id,
     cells: grid.cellCount,
@@ -203,6 +213,9 @@ function checkState(plan: Plan, grid: Grid, s: ConvectionSnapshot, index: number
     maxCourant: Math.max(last?.momentum.maxCourant ?? 0, last?.thermalAdvection.maxCourant ?? 0),
     pressureIterations: s.work.pressureIterations,
     pressureFaceVisits: s.work.pressureFaceVisits,
+    ...(s.work.pressureTransformTerms === undefined
+      ? {}
+      : { pressureTransformTerms: s.work.pressureTransformTerms }),
   };
 }
 
@@ -565,5 +578,117 @@ export function runTransientVelocityRefinement(suite: TransientVelocitySuite = "
     durationS: 0.125,
     families: families.map((f) => f.report),
     temporalChanges,
+  };
+}
+
+export type FineTransientVelocitySuite = "smoke" | "spatial" | "direct-smoke" | "direct-spatial";
+
+/** Bounded fine-grid pilot; all original physical checks and work limits remain active. */
+export function runFineTransientVelocityPilot(suite: FineTransientVelocitySuite = "spatial") {
+  if (
+    suite !== "smoke" &&
+    suite !== "spatial" &&
+    suite !== "direct-smoke" &&
+    suite !== "direct-spatial"
+  ) {
+    throw new RangeError("Unsupported fine transient velocity suite.");
+  }
+  const direct = suite === "direct-smoke" || suite === "direct-spatial";
+  const spatial = suite === "spatial" || suite === "direct-spatial";
+  const cellsPerAxis = spatial ? [4, 8, 16, 32] : [4, 8, 16];
+  const steps = 32;
+  const durationS = 0.125;
+  const run = (n: number, requestedSteps: number) => {
+    try {
+      return runCase({
+        id: direct
+          ? ["fine-transient-dct", n, requestedSteps].join("-")
+          : "fine-transient-fct-" + n,
+        dimensionsM: [1, 1, 1],
+        shape: [n, n, n],
+        cellSizeM: 1 / n,
+        durationS,
+        steps: requestedSteps,
+        axis: 0,
+        amplitudeK: AMPLITUDE_K,
+        meanK: REFERENCE_K,
+        options: {
+          ...OPTIONS,
+          thermalAdvectionScheme: "fct-ssprk2",
+          ...(direct ? { pressureMethod: "separable-dct" as const } : {}),
+        },
+        rest: false,
+      });
+    } catch (reason) {
+      throw new Error(
+        "Fine transient velocity pilot failed at n=" +
+          n +
+          ", steps=" +
+          requestedSteps +
+          ": " +
+          String(reason),
+        { cause: reason },
+      );
+    }
+  };
+  const cases = cellsPerAxis.map((n) => run(n, steps));
+  const summarize = (group: readonly Case[], target: Grid) => {
+    const observations = group.map((c) => restrict(c, target));
+    const differences = observations.slice(1).map((c, i) => difference(observations[i]!, c));
+    const first = differences[0]!;
+    const second = differences[1]!;
+    return {
+      observationCellsPerAxis: target.shape[0],
+      cellsPerAxis: group.map((c) => c.grid.shape[0]),
+      differences,
+      temperatureRatio: positiveRatio(first.temperatureRmsK, second.temperatureRmsK),
+      velocityRatio: positiveRatio(first.velocityRmsMps, second.velocityRmsMps),
+      regions: regionalVelocityDifferences(target, observations),
+    };
+  };
+  const series = [summarize(cases.slice(0, 3), cases[0]!.grid)];
+  if (spatial) {
+    series.push(summarize(cases.slice(1), cases[0]!.grid));
+    series.push(summarize(cases.slice(1), cases[1]!.grid));
+  }
+  const refined = suite === "direct-spatial" ? run(32, 64) : null;
+  const temporalChanges =
+    refined === null
+      ? []
+      : [cases[0]!.grid, cases[1]!.grid, cases[3]!.grid].map((target) => {
+          const base = restrict(cases[3]!, target);
+          const temporal = difference(base, restrict(refined, target));
+          const spatialReference =
+            target.shape[0] === 32 ? null : difference(restrict(cases[2]!, target), base);
+          return {
+            cellsPerAxis: 32,
+            observationCellsPerAxis: target.shape[0],
+            coarseDtS: durationS / steps,
+            fineDtS: durationS / 64,
+            ...temporal,
+            spatial16To32: spatialReference,
+            temporalToSpatialVelocityRatio:
+              spatialReference === null
+                ? null
+                : positiveRatio(temporal.velocityRmsMps, spatialReference.velocityRmsMps),
+          };
+        });
+  const observations = refined === null ? cases : [...cases, refined];
+  return {
+    schemaVersion: 1,
+    model: "sealed-fine-transient-velocity-pilot",
+    acceptance: "diagnostic-only",
+    suite,
+    cellsPerAxis,
+    durationS,
+    dtS: durationS / steps,
+    steps,
+    scheme: "fct-ssprk2",
+    pressureMethod: direct ? "separable-dct" : "cg",
+    viscosityM2S: OPTIONS.viscosityM2S,
+    diffusionLengthM: Math.sqrt(0.01 * durationS),
+    series,
+    temporalChanges,
+    cases: observations.map((c) => ({ plan: c.plan, rows: c.rows })),
   };
 }
