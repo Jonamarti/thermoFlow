@@ -143,17 +143,19 @@ function run(n, steps) {
   };
 }
 
-test("developing viscous wall layer matches independent modes and improves with resolution", {
-  timeout: 90000,
-}, (t) => {
-  const spatial = [8, 16, 32, 64].map((n) => run(n, 128));
-  const coarseTime = run(64, 64);
-  const fineTime = spatial.at(-1);
-  const temporalRatio = coarseTime.temporalRmsMps / fineTime.temporalRmsMps;
-  t.diagnostic(JSON.stringify({ kind: "viscous-wall-layer", spatial, coarseTime, temporalRatio }));
-  for (let i = 1; i < spatial.length; i++) {
-    assert.ok(spatial[i].continuumRmsMps < spatial[i - 1].continuumRmsMps);
-    assert.ok(spatial[i].wallRmsMps < spatial[i - 1].wallRmsMps);
-  }
-  assert.ok(temporalRatio >= 1.8 && temporalRatio <= 2.2);
-});
+test(
+  "developing viscous wall layer matches independent modes and improves with resolution",
+  { timeout: 90000 },
+  (t) => {
+    const spatial = [8, 16, 32, 64].map((n) => run(n, 128));
+    const coarseTime = run(64, 64);
+    const fineTime = spatial.at(-1);
+    const temporalRatio = coarseTime.temporalRmsMps / fineTime.temporalRmsMps;
+    t.diagnostic(JSON.stringify({ kind: "viscous-wall-layer", spatial, coarseTime, temporalRatio }));
+    for (let i = 1; i < spatial.length; i++) {
+      assert.ok(spatial[i].continuumRmsMps < spatial[i - 1].continuumRmsMps);
+      assert.ok(spatial[i].wallRmsMps < spatial[i - 1].wallRmsMps);
+    }
+    assert.ok(temporalRatio >= 1.8 && temporalRatio <= 2.2);
+  },
+);
