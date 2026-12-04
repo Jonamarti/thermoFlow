@@ -123,10 +123,7 @@ function observe(
   for (let i = 0; i < grid.cellCount; i++) {
     const t = s.temperatureK[i]!;
     const x = grid.cellCoordinates(i)[0];
-    requireCase(
-      Number.isFinite(t) && t >= EXTERIOR - 1e-6 && t <= T0 + 1e-6,
-      "Temperature range.",
-    );
+    requireCase(Number.isFinite(t) && t >= EXTERIOR - 1e-6 && t <= T0 + 1e-6, "Temperature range.");
     profileK[x] = profileK[x]! + t / (ny * nz);
     if (x === 0) wallPowerW += g * (EXTERIOR - t) * area;
     if (gravityMps2 === 0) {
@@ -248,8 +245,7 @@ function runCase(plan: Plan, gravityMps2: number, thermalAdvectionScheme: Therma
     heatJ += snapshot.lastStep?.surfaceEnergyJ.xMin ?? 0;
     requireCase(heatJ <= previousHeatJ, "Monotone extracted heat.");
     if (i > 0 && gravityMps2 === 0) {
-      referenceHeatJ +=
-        plan.dtS * conductance(grid) * DEPTH * HEIGHT * (EXTERIOR - reference[0]!);
+      referenceHeatJ += plan.dtS * conductance(grid) * DEPTH * HEIGHT * (EXTERIOR - reference[0]!);
       reference = referenceStep(reference, grid.spacingM[0], plan.dtS);
     }
     const row = observe(grid, snapshot, i, plan.dtS, heatJ, gravityMps2, reference, referenceHeatJ);
