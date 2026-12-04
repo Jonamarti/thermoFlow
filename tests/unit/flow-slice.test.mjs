@@ -119,6 +119,15 @@ test("thermal display uses signed solver face averages, scale units and explicit
   assert.equal(gradient.unit, "K/m");
   assert.equal(gradient.fixedHigh, 10);
   assert.equal(advection.fixedHigh, 150000);
+  assert.doesNotMatch(advection.label, /referencia/);
+  const reference = thermalLayer(
+    { ...diagnostics, advectiveFluxScheme: "donor-cell-reference" },
+    "advection",
+  );
+  assert.equal(reference.field, advection.field);
+  assert.equal(reference.unit, advection.unit);
+  assert.match(reference.label, /referencia Donor-cell/);
+  assert.match(reference.explanation, /no es el flujo integrado/);
   assert.equal(maxDisplayMagnitude(grid, advection.field), 0);
   const v = cellVector(grid, conduction.field, [0, 0, 0]);
   assert.equal(v[0], 0);
