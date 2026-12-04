@@ -2,10 +2,13 @@ import {
   MAX_PRESSURE_FACE_VISITS,
   MAX_PRESSURE_ITERATIONS,
   MAX_PRESSURE_TRANSFORM_TERMS,
+  MAX_PRESSURE_FFT_WORK_UNITS,
+  type FastSeparableProjectionOptions,
   type SeparableProjectionOptions,
 } from "../../physics/src/index.js";
 import type {
   ConvectionProjectionDiagnostics,
+  ConvectionPressureMethod,
   ConvectionStepDiagnostics,
 } from "./sealed-convection-step.js";
 
@@ -15,6 +18,7 @@ export interface ConvectionWorkLimits {
   readonly maxPressureIterations?: number;
   readonly maxPressureFaceVisits?: number;
   readonly maxPressureTransformTerms?: number;
+  readonly maxPressureFftWorkUnits?: number;
 }
 
 export interface ConvectionWork {
@@ -24,6 +28,7 @@ export interface ConvectionWork {
   readonly pressureIterations: number;
   readonly pressureFaceVisits: number;
   readonly pressureTransformTerms?: number;
+  readonly pressureFftWorkUnits?: number;
 }
 
 export interface ConvectionMechanicalBalance {
@@ -44,6 +49,8 @@ export const CONVECTION_WORK_LIMITS = Object.freeze({
 });
 /** Direct transform terms per transactional advance, separate from face visits. */
 export const MAX_CONVECTION_PRESSURE_TRANSFORM_TERMS = 32_000_000;
+/** Fast transform work units per transactional advance, independently bounded. */
+export const MAX_CONVECTION_PRESSURE_FFT_WORK_UNITS = 48_000_000;
 const BALANCE_RELATIVE_TOLERANCE = 1e-10;
 
 function limit(value: number | undefined, maximum: number): number {
@@ -73,17 +80,22 @@ export function checkedLimits(input: ConvectionWorkLimits): Required<ConvectionW
       input.maxPressureTransformTerms,
       MAX_CONVECTION_PRESSURE_TRANSFORM_TERMS,
     ),
+    maxPressureFftWorkUnits: limit(
+      input.maxPressureFftWorkUnits,
+      MAX_CONVECTION_PRESSURE_FFT_WORK_UNITS,
+    ),
   });
 }
 
-export function emptyWork(separable = false): ConvectionWork {
+export function emptyWork(method: ConvectionPressureMethod = "cg"): ConvectionWork {
   return Object.freeze({
     attempts: 0,
     accepted: 0,
     attemptFaceUpdates: 0,
     pressureIterations: 0,
     pressureFaceVisits: 0,
-    ...(separable ? { pressureTransformTerms: 0 } : {}),
+    ...(method === "separable-dct" ? { pressureTransformTerms: 0 } : {}),
+    ...(method === "separable-fft" ? { pressureFftWorkUnits: 0 } : {}),
   });
 }
 
@@ -108,6 +120,14 @@ export function addWork(a: ConvectionWork, b: ConvectionWork): ConvectionWork {
             b.pressureTransformTerms ?? 0,
           ),
         }),
+    ...(a.pressureFftWorkUnits === undefined && b.pressureFftWorkUnits === undefined
+      ? {}
+      : {
+          pressureFftWorkUnits: addCount(
+            a.pressureFftWorkUnits ?? 0,
+            b.pressureFftWorkUnits ?? 0,
+          ),
+        }),
   });
 }
 
@@ -116,17 +136,21 @@ export class AdvanceBudget {
   readonly #limits: Required<ConvectionWorkLimits>;
   readonly #faces: number;
 
-  constructor(limits: Required<ConvectionWorkLimits>, faces: number, separable = false) {
+  constructor(
+    limits: Required<ConvectionWorkLimits>,
+    faces: number,
+    method: ConvectionPressureMethod = "cg",
+  ) {
     this.#limits = limits;
     this.#faces = faces;
-    this.#work = emptyWork(separable);
+    this.#work = emptyWork(method);
   }
 
   get work(): ConvectionWork {
     return this.#work;
   }
 
-  startAttempt(): SeparableProjectionOptions {
+  startAttempt(): SeparableProjectionOptions & FastSeparableProjectionOptions {
     const before = this.#work;
     const maxIterations = Math.min(
       MAX_PRESSURE_ITERATIONS,
@@ -143,7 +167,15 @@ export class AdvanceBudget {
             MAX_PRESSURE_TRANSFORM_TERMS,
             this.#limits.maxPressureTransformTerms - before.pressureTransformTerms,
           );
+    const maxFftWorkUnits =
+      before.pressureFftWorkUnits === undefined
+        ? undefined
+        : Math.min(
+            MAX_PRESSURE_FFT_WORK_UNITS,
+            this.#limits.maxPressureFftWorkUnits - before.pressureFftWorkUnits,
+          );
     if (
+      (maxFftWorkUnits !== undefined && maxFftWorkUnits < 1) ||
       (maxTransformTerms !== undefined && maxTransformTerms < 1) ||
       before.attempts >= this.#limits.maxAttempts ||
       before.attemptFaceUpdates + this.#faces > this.#limits.maxAttemptFaceUpdates ||
@@ -161,6 +193,7 @@ export class AdvanceBudget {
       maxIterations,
       maxFaceVisits,
       ...(maxTransformTerms === undefined ? {} : { maxTransformTerms }),
+      ...(maxFftWorkUnits === undefined ? {} : { maxFftWorkUnits }),
     };
   }
 
@@ -174,12 +207,22 @@ export class AdvanceBudget {
     if (total !== undefined && total > this.#limits.maxPressureTransformTerms) {
       throw new RangeError("Convection pressure transform work budget exceeded.");
     }
+    const beforeFft = this.#work.pressureFftWorkUnits;
+    const units = projection.fftWorkUnits;
+    if ((beforeFft === undefined) !== (units === undefined)) {
+      throw new Error("Inconsistent pressure FFT accounting.");
+    }
+    const fftTotal = beforeFft === undefined ? undefined : addCount(beforeFft, units!);
+    if (fftTotal !== undefined && fftTotal > this.#limits.maxPressureFftWorkUnits) {
+      throw new RangeError("Convection pressure FFT work budget exceeded.");
+    }
     this.#work = Object.freeze({
       ...this.#work,
       accepted: this.#work.accepted + (accepted ? 1 : 0),
       pressureIterations: this.#work.pressureIterations + projection.iterations,
       pressureFaceVisits: this.#work.pressureFaceVisits + projection.matrixFaceVisits,
       ...(total === undefined ? {} : { pressureTransformTerms: total }),
+      ...(fftTotal === undefined ? {} : { pressureFftWorkUnits: fftTotal }),
     });
   }
 }
