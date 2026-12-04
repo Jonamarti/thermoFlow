@@ -54,7 +54,10 @@ test(
       assert.ok((await speed()) > 0);
       await page.locator("#flow-mode").selectOption("advection");
       assert.match(await page.locator("#flow-vector-label").textContent(), /referencia Donor-cell/);
-      assert.match(await page.locator("#flow-vector-note").textContent(), /no es el flujo integrado/);
+      assert.match(
+        await page.locator("#flow-vector-note").textContent(),
+        /no es el flujo integrado/,
+      );
       await page.locator("#flow-boundary-surface").selectOption("floor");
       await page.locator("#flow-boundary-kind").selectOption("flux");
       await page.locator("#flow-boundary-value").fill("50");
