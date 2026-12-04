@@ -29,11 +29,7 @@ function finite(value: number): number {
   return value === 0 ? 0 : value;
 }
 
-function inspectComponent(
-  grid: Grid,
-  axis: Axis,
-  field: Float64Array,
-): ComponentVelocityPeak {
+function inspectComponent(grid: Grid, axis: Axis, field: Float64Array): ComponentVelocityPeak {
   if (!(field instanceof Float64Array) || field.length !== grid.faceCounts[axis]) {
     throw new RangeError("Invalid velocity peak field shape.");
   }
