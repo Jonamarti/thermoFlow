@@ -123,10 +123,7 @@ export function addWork(a: ConvectionWork, b: ConvectionWork): ConvectionWork {
     ...(a.pressureFftWorkUnits === undefined && b.pressureFftWorkUnits === undefined
       ? {}
       : {
-          pressureFftWorkUnits: addCount(
-            a.pressureFftWorkUnits ?? 0,
-            b.pressureFftWorkUnits ?? 0,
-          ),
+          pressureFftWorkUnits: addCount(a.pressureFftWorkUnits ?? 0, b.pressureFftWorkUnits ?? 0),
         }),
   });
 }
