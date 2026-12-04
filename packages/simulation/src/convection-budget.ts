@@ -1,16 +1,20 @@
 import {
   MAX_PRESSURE_FACE_VISITS,
   MAX_PRESSURE_ITERATIONS,
-  type ProjectionDiagnostics,
-  type ProjectionOptions,
+  MAX_PRESSURE_TRANSFORM_TERMS,
+  type SeparableProjectionOptions,
 } from "../../physics/src/index.js";
-import type { ConvectionStepDiagnostics } from "./sealed-convection-step.js";
+import type {
+  ConvectionProjectionDiagnostics,
+  ConvectionStepDiagnostics,
+} from "./sealed-convection-step.js";
 
 export interface ConvectionWorkLimits {
   readonly maxAttempts?: number;
   readonly maxAttemptFaceUpdates?: number;
   readonly maxPressureIterations?: number;
   readonly maxPressureFaceVisits?: number;
+  readonly maxPressureTransformTerms?: number;
 }
 
 export interface ConvectionWork {
@@ -19,6 +23,7 @@ export interface ConvectionWork {
   readonly attemptFaceUpdates: number;
   readonly pressureIterations: number;
   readonly pressureFaceVisits: number;
+  readonly pressureTransformTerms?: number;
 }
 
 export interface ConvectionMechanicalBalance {
@@ -37,6 +42,8 @@ export const CONVECTION_WORK_LIMITS = Object.freeze({
   maxPressureIterations: 10_000,
   maxPressureFaceVisits: 100_000_000,
 });
+/** Direct transform terms per transactional advance, separate from face visits. */
+export const MAX_CONVECTION_PRESSURE_TRANSFORM_TERMS = 32_000_000;
 const BALANCE_RELATIVE_TOLERANCE = 1e-10;
 
 function limit(value: number | undefined, maximum: number): number {
@@ -62,16 +69,21 @@ export function checkedLimits(input: ConvectionWorkLimits): Required<ConvectionW
       input.maxPressureFaceVisits,
       CONVECTION_WORK_LIMITS.maxPressureFaceVisits,
     ),
+    maxPressureTransformTerms: limit(
+      input.maxPressureTransformTerms,
+      MAX_CONVECTION_PRESSURE_TRANSFORM_TERMS,
+    ),
   });
 }
 
-export function emptyWork(): ConvectionWork {
+export function emptyWork(separable = false): ConvectionWork {
   return Object.freeze({
     attempts: 0,
     accepted: 0,
     attemptFaceUpdates: 0,
     pressureIterations: 0,
     pressureFaceVisits: 0,
+    ...(separable ? { pressureTransformTerms: 0 } : {}),
   });
 }
 
@@ -88,24 +100,33 @@ export function addWork(a: ConvectionWork, b: ConvectionWork): ConvectionWork {
     attemptFaceUpdates: addCount(a.attemptFaceUpdates, b.attemptFaceUpdates),
     pressureIterations: addCount(a.pressureIterations, b.pressureIterations),
     pressureFaceVisits: addCount(a.pressureFaceVisits, b.pressureFaceVisits),
+    ...(a.pressureTransformTerms === undefined && b.pressureTransformTerms === undefined
+      ? {}
+      : {
+          pressureTransformTerms: addCount(
+            a.pressureTransformTerms ?? 0,
+            b.pressureTransformTerms ?? 0,
+          ),
+        }),
   });
 }
 
 export class AdvanceBudget {
-  #work = emptyWork();
+  #work: ConvectionWork;
   readonly #limits: Required<ConvectionWorkLimits>;
   readonly #faces: number;
 
-  constructor(limits: Required<ConvectionWorkLimits>, faces: number) {
+  constructor(limits: Required<ConvectionWorkLimits>, faces: number, separable = false) {
     this.#limits = limits;
     this.#faces = faces;
+    this.#work = emptyWork(separable);
   }
 
   get work(): ConvectionWork {
     return this.#work;
   }
 
-  startAttempt(): ProjectionOptions {
+  startAttempt(): SeparableProjectionOptions {
     const before = this.#work;
     const maxIterations = Math.min(
       MAX_PRESSURE_ITERATIONS,
@@ -115,7 +136,15 @@ export class AdvanceBudget {
       MAX_PRESSURE_FACE_VISITS,
       this.#limits.maxPressureFaceVisits - before.pressureFaceVisits,
     );
+    const maxTransformTerms =
+      before.pressureTransformTerms === undefined
+        ? undefined
+        : Math.min(
+            MAX_PRESSURE_TRANSFORM_TERMS,
+            this.#limits.maxPressureTransformTerms - before.pressureTransformTerms,
+          );
     if (
+      (maxTransformTerms !== undefined && maxTransformTerms < 1) ||
       before.attempts >= this.#limits.maxAttempts ||
       before.attemptFaceUpdates + this.#faces > this.#limits.maxAttemptFaceUpdates ||
       maxIterations < 1 ||
@@ -128,15 +157,29 @@ export class AdvanceBudget {
       attempts: before.attempts + 1,
       attemptFaceUpdates: before.attemptFaceUpdates + this.#faces,
     });
-    return { maxIterations, maxFaceVisits };
+    return {
+      maxIterations,
+      maxFaceVisits,
+      ...(maxTransformTerms === undefined ? {} : { maxTransformTerms }),
+    };
   }
 
-  finishAttempt(projection: ProjectionDiagnostics, accepted: boolean): void {
+  finishAttempt(projection: ConvectionProjectionDiagnostics, accepted: boolean): void {
+    const before = this.#work.pressureTransformTerms;
+    const terms = projection.transformTerms;
+    if ((before === undefined) !== (terms === undefined)) {
+      throw new Error("Inconsistent pressure transform accounting.");
+    }
+    const total = before === undefined ? undefined : addCount(before, terms!);
+    if (total !== undefined && total > this.#limits.maxPressureTransformTerms) {
+      throw new RangeError("Convection pressure transform work budget exceeded.");
+    }
     this.#work = Object.freeze({
       ...this.#work,
       accepted: this.#work.accepted + (accepted ? 1 : 0),
       pressureIterations: this.#work.pressureIterations + projection.iterations,
       pressureFaceVisits: this.#work.pressureFaceVisits + projection.matrixFaceVisits,
+      ...(total === undefined ? {} : { pressureTransformTerms: total }),
     });
   }
 }
