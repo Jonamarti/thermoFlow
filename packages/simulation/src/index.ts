@@ -88,3 +88,5 @@ export {
   diagnoseConvectionVelocityDissipation,
   type VelocityDissipationDiagnostics,
 } from "./velocity-dissipation-diagnostics.js";
+
+export { runManufacturedWallViscosity } from "./manufactured-wall-viscosity.js";

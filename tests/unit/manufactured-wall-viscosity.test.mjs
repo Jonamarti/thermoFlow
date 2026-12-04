@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runManufacturedWallViscosity } from "../../dist/packages/experiments/src/index.js";
+import { runManufacturedWallViscosity } from "../../dist/packages/simulation/src/index.js";
 
 test("manufactured solenoidal wall profiles isolate viscous derivative errors", (t) => {
   const result = runManufacturedWallViscosity();
