@@ -70,6 +70,7 @@ export {
 } from "./sealed-convection-simulation.js";
 export {
   CONVECTION_WORK_LIMITS,
+  MAX_CONVECTION_PRESSURE_TRANSFORM_TERMS,
   type ConvectionWorkLimits,
   type ConvectionWork,
   type ConvectionMechanicalBalance,
@@ -77,6 +78,8 @@ export {
 export {
   type SealedConvectionOptions,
   type ConvectionStepDiagnostics,
+  type ConvectionProjectionDiagnostics,
+  type ConvectionPressureMethod,
   type ThermalAdvectionScheme,
 } from "./sealed-convection-step.js";
 

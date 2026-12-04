@@ -8,6 +8,12 @@ on:
       - 'scripts/fine-transient-velocity-experiment.mjs'
       - 'tests/unit/fine-transient-velocity-pilot.test.mjs'
   workflow_dispatch:
+    inputs:
+      suite:
+        description: 'Direct experiment or original CG diagnostic'
+        type: choice
+        options: [direct-spatial, spatial]
+        default: direct-spatial
 permissions:
   contents: read
 concurrency:
@@ -27,7 +33,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: node scripts/fine-transient-velocity-experiment.mjs spatial
+      - run: node scripts/fine-transient-velocity-experiment.mjs "$SUITE"
+        env:
+          SUITE: ${{ inputs.suite || 'direct-spatial' }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

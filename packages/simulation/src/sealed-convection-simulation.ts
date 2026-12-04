@@ -158,6 +158,9 @@ export class SealedConvectionSimulation {
     this.#grid = createSealedMacGrid(building, scenario);
     this.#limits = checkedLimits(limits);
     this.#stepper = createConvectionStepper(this.grid, options, boundaries);
+    const separable = this.#stepper.configuration.pressureMethod === "separable-dct";
+    this.#work = emptyWork(separable);
+    this.#lastAdvance = emptyWork(separable);
     this.#durationS = scenario.time.durationS;
     this.#requestedMaxStepS = scenario.time.maxStepS;
     this.#exteriorK = scenario.exteriorTemperatureK;
@@ -198,7 +201,11 @@ export class SealedConvectionSimulation {
       throw new RangeError("Target time is outside the remaining scenario duration.");
     }
     if (targetS === this.#elapsedS) return;
-    const budget = new AdvanceBudget(this.#limits, this.grid.totalFaceCount);
+    const budget = new AdvanceBudget(
+      this.#limits,
+      this.grid.totalFaceCount,
+      this.#stepper.configuration.pressureMethod === "separable-dct",
+    );
     let elapsed = this.#elapsedS;
     let state = this.#state;
     let mechanical = this.#mechanical;
@@ -250,8 +257,9 @@ export class SealedConvectionSimulation {
     this.#heat = emptyHeat();
     this.#elapsedS = 0;
     this.#mechanical = initialBalance(this.#initial.kineticEnergyJ);
-    this.#work = emptyWork();
-    this.#lastAdvance = emptyWork();
+    const separable = this.#stepper.configuration.pressureMethod === "separable-dct";
+    this.#work = emptyWork(separable);
+    this.#lastAdvance = emptyWork(separable);
   }
 
   thermalDiagnostics(): ConvectionThermalDiagnostics {

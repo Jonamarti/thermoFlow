@@ -5,7 +5,9 @@ import { runFineTransientVelocityPilot } from "../dist/packages/experiments/src/
 
 const args = process.argv.slice(2);
 if (args.length > 1) {
-  throw new Error("Usage: node scripts/fine-transient-velocity-experiment.mjs [smoke|spatial]");
+  throw new Error(
+    "Usage: node scripts/fine-transient-velocity-experiment.mjs [smoke|spatial|direct-smoke|direct-spatial]",
+  );
 }
 const suite = args[0] ?? "spatial";
 const sha = process.env.GITHUB_SHA ?? "local";
@@ -31,6 +33,7 @@ const rows = result.series.flatMap((s) =>
     observationCellsPerAxis: s.observationCellsPerAxis,
     cellsPerAxis: s.cellsPerAxis.join("-"),
     dtS: result.dtS,
+    pressureMethod: result.pressureMethod,
     temperatureRatio: s.temperatureRatio,
     velocityRatio: s.velocityRatio,
     ...region,
@@ -49,7 +52,9 @@ await writeFile(
 console.log(
   JSON.stringify({
     acceptance: result.acceptance,
+    pressureMethod: result.pressureMethod,
     series: result.series,
+    temporalChanges: result.temporalChanges,
     final: result.cases.map((c) => c.rows.at(-1)),
     wallSeconds,
   }),
