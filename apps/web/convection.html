@@ -50,6 +50,10 @@
         <label for="flow-case">Estado inicial (reinicia el reloj y aísla las superficies)</label>
         <select id="flow-case"><option value="lateral">Contraste lateral · gravedad activa</option><option value="stable">Estratificación vertical estable</option><option value="uniform">Uniforme · 20 °C</option><option value="no-gravity">Contraste lateral · gravedad 0</option></select>
         <p class="cutaway">Media 20 °C, amplitud 5 K, contraste inicial cosenoidal. Coeficientes sintéticos k = 8,616 W/(m·K), ν = 0,01 m²/s; sin modelo de materiales de pared ni climatización.</p>
+        <label for="flow-scheme">Transporte térmico (cambiar reinicia el reloj)</label>
+        <select id="flow-scheme"><option value="fct-ssprk2" selected>FCT-SSPRK2 · preferido</option><option value="donor-cell">Donor-cell · referencia</option></select>
+        <p class="cutaway">Pausa antes de cambiar el método. Se inicia un nuevo ensayo con las mismas condiciones térmicas de las superficies.</p>
+        <p class="cutaway">Método activo: <output id="flow-method-active" aria-live="polite"></output></p>
         <div class="clock"><span>Tiempo físico</span><strong id="flow-clock" data-seconds="0">0 / 10 s</strong></div>
         <div class="inline actions"><button id="flow-run" type="button">Iniciar</button><button id="flow-step" type="button" class="secondary">+0,25 s</button></div>
         <button id="flow-reset" type="button" class="secondary">Reiniciar (mantiene condiciones)</button>

@@ -33,6 +33,7 @@ const scenario = {
   time: { durationS, maxStepS: 0.0625 },
 };
 const initial = element("flow-case", HTMLSelectElement);
+const schemeInput = element("flow-scheme", HTMLSelectElement);
 const planeInput = element("flow-plane", HTMLSelectElement);
 const layerInput = element("flow-layer", HTMLInputElement);
 const mode = element("flow-mode", HTMLSelectElement);
@@ -88,10 +89,15 @@ function newCase() {
   if (value !== "lateral" && value !== "stable" && value !== "uniform" && value !== "no-gravity") {
     throw new RangeError("Caso no admitido.");
   }
+  const scheme = schemeInput.value;
+  if (scheme !== "donor-cell" && scheme !== "fct-ssprk2") {
+    throw new RangeError("Método térmico no admitido.");
+  }
   return createSealedConvectionCosineCase(
     template.building,
     scenario,
     {
+      thermalAdvectionScheme: scheme,
       conductivityWmK: 8.616,
       viscosityM2S: 0.01,
       referenceTemperatureK: 293.15,
@@ -315,6 +321,15 @@ function draw(): void {
   run.textContent = running ? "Pausar" : "Iniciar";
   run.disabled = complete;
   step.disabled = running || complete;
+  schemeInput.disabled = running;
+  const activeScheme = state.configuration.thermalAdvectionScheme;
+  if (activeScheme !== "donor-cell" && activeScheme !== "fct-ssprk2") {
+    throw new Error("Método térmico activo no identificado.");
+  }
+  schemeInput.value = activeScheme;
+  const active = element("flow-method-active", HTMLElement);
+  active.dataset.scheme = activeScheme;
+  active.textContent = activeScheme === "fct-ssprk2" ? "FCT-SSPRK2" : "Donor-cell";
   const speed = element("flow-max", HTMLElement);
   speed.dataset.mps = String(maximum);
   speed.textContent = number.format(maximum) + " m/s";
@@ -339,6 +354,8 @@ function handle(operation: () => void): void {
     running = false;
     run.textContent = "Iniciar";
     step.disabled = state.elapsedS === durationS;
+    schemeInput.disabled = false;
+    schemeInput.value = state.configuration.thermalAdvectionScheme ?? "donor-cell";
     error.hidden = false;
     error.textContent = "Último estado válido · " + String(reason);
   }
@@ -370,7 +387,21 @@ function changeCase(): void {
   boundaryPanel.syncEditor();
 }
 
+function changeScheme(): void {
+  if (running) throw new Error("Pausa el ensayo antes de cambiar el método.");
+  if (schemeInput.value === state.configuration.thermalAdvectionScheme) return;
+  const candidate = newCase();
+  candidate.setThermalBoundaries(state.boundaries);
+  const next = candidate.snapshot();
+  simulation = candidate;
+  state = next;
+  tracerPanel.reset(simulation.grid, state.elapsedS);
+  configurePlane();
+  boundaryPanel.syncEditor();
+}
+
 initial.addEventListener("change", () => handle(changeCase));
+schemeInput.addEventListener("change", () => handle(changeScheme));
 element("flow-reset", HTMLButtonElement).addEventListener("click", () => handle(reset));
 step.addEventListener("click", () => handle(advance));
 run.addEventListener("click", () =>
