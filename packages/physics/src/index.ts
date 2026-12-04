@@ -82,6 +82,7 @@ export {
   type SealedMomentumAdvection,
   type MomentumAdvectionDiagnostics,
   type MomentumAdvectionStep,
+  type MomentumMixingDiagnostics,
 } from "./sealed-momentum-advection.js";
 
 export {
