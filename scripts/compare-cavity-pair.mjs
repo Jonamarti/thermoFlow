@@ -14,10 +14,7 @@ function withoutScheme({ thermalAdvectionScheme, ...rest }) {
 
 export function compareCavityPair(donor, fct) {
   requireMatch(donor.schemaVersion === 1 && fct.schemaVersion === 1, "schema");
-  requireMatch(
-    donor.model === "sealed-3d-cubic-cavity" && donor.model === fct.model,
-    "model",
-  );
+  requireMatch(donor.model === "sealed-3d-cubic-cavity" && donor.model === fct.model, "model");
   requireMatch(
     donor.config.thermalAdvectionScheme === "donor-cell" &&
       fct.config.thermalAdvectionScheme === "fct-ssprk2",
