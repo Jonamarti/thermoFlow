@@ -4,7 +4,9 @@ import { performance } from "node:perf_hooks";
 import { runTransientVelocityRefinement } from "../dist/packages/experiments/src/index.js";
 
 const args = process.argv.slice(2);
-if (args.length > 1) throw new Error("Usage: node scripts/transient-velocity-experiment.mjs [baseline|matrix]");
+if (args.length > 1) {
+  throw new Error("Usage: node scripts/transient-velocity-experiment.mjs [baseline|matrix]");
+}
 const suite = args[0] ?? "matrix";
 const sha = process.env.GITHUB_SHA ?? "local";
 if (sha !== "local" && !/^[0-9a-f]{40}$/.test(sha)) throw new Error("Invalid experiment SHA.");
