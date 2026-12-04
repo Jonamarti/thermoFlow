@@ -31,3 +31,5 @@ export {
 } from "./velocity-peak-sampling.js";
 
 export { runRobinCoolingBenchmark, type RobinCoolingSuite } from "./robin-cooling-benchmark.js";
+
+export { runManufacturedWallViscosity } from "./manufactured-wall-viscosity.js";
