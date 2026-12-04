@@ -1,0 +1,45 @@
+name: Full-horizon FCT refinement
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/steady-fct-refinement.yml'
+      - 'docs/physics/steady-fct-refinement.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: steady-fct-refinement-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    name: n${{ matrix.n }}-dt4096
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        n: [8, 16]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Run donor-cell reference
+        run: npm run experiment:cavity -- 1000 ${{ matrix.n }} 4096 1
+      - name: Run FCT candidate
+        run: npm run experiment:cavity -- 1000 ${{ matrix.n }} 4096 1 fct-ssprk2
+      - name: Compare paired reports
+        run: node scripts/compare-cavity-pair.mjs 1000 ${{ matrix.n }} 4096 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: steady-paired-cavity-n${{ matrix.n }}
+          path: artifacts/cavity-*.*
+          if-no-files-found: warn
+          retention-days: 7
