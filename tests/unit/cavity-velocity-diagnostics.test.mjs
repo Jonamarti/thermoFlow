@@ -95,8 +95,10 @@ test("opt-in final cavity diagnostics leave all original benchmark results uncha
       ["y", "vMax"],
       ["z", "wMax"],
     ]) {
-      assert.equal(d.peaks[axis].native.valueMps / baseline.physical.velocityScaleMps,
-        baseline.final[metric]);
+      assert.equal(
+        d.peaks[axis].native.valueMps / baseline.physical.velocityScaleMps,
+        baseline.final[metric],
+      );
       assert.ok(d.bestLineVelocityStar[axis] >= baseline.final[metric]);
     }
     t.diagnostic(JSON.stringify({ kind: "cavity-velocity-pilot", thermalAdvectionScheme, ...d }));
