@@ -77,10 +77,7 @@ function observe(
   );
   const last = s.lastStep;
   requireCase(step === 0 ? last === null : last?.dtS === dtS, "Actual step.");
-  requireCase(
-    s.massFlowKgS === 0 && close(s.massKg, MASS, 1e-10),
-    "Mass or impermeability.",
-  );
+  requireCase(s.massFlowKgS === 0 && close(s.massKg, MASS, 1e-10), "Mass or impermeability.");
   requireCase(
     Math.abs(s.relativeEnergyError) <= 1e-10 &&
       close(s.internalEnergyJ - s.initialEnergyJ, heatJ, 1e-6) &&
@@ -255,16 +252,7 @@ function runCase(plan: Plan, gravityMps2: number, thermalAdvectionScheme: Therma
         plan.dtS * conductance(grid) * DEPTH * HEIGHT * (EXTERIOR - reference[0]!);
       reference = referenceStep(reference, grid.spacingM[0], plan.dtS);
     }
-    const row = observe(
-      grid,
-      snapshot,
-      i,
-      plan.dtS,
-      heatJ,
-      gravityMps2,
-      reference,
-      referenceHeatJ,
-    );
+    const row = observe(grid, snapshot, i, plan.dtS, heatJ, gravityMps2, reference, referenceHeatJ);
     if (i % (SAMPLE_S / plan.dtS) === 0) rows.push(row);
   }
   const final = rows.at(-1)!;
