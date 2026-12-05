@@ -1,0 +1,36 @@
+name: Fast coupled n64 temporal sensitivity
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/fast-temporal-velocity-sensitivity.yml'
+      - 'docs/physics/fast-temporal-velocity-sensitivity.md'
+      - 'scripts/fast-temporal-velocity-experiment.mjs'
+      - 'tests/unit/fast-temporal-velocity-sensitivity.test.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fast-temporal-velocity-sensitivity-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/fast-temporal-velocity-experiment.mjs temporal
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: fast-temporal-velocity-sensitivity
+          path: artifacts/fast-temporal-velocity-*.*
+          if-no-files-found: warn
+          retention-days: 7
