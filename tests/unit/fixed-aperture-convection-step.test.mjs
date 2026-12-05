@@ -293,7 +293,9 @@ test("complete split converges at first order in time against independent two-ce
       field = state.temperatureK;
     }
     // Dimensionless norm, using 1 m/s and 1 K as reference scales.
-    errors.push(Math.hypot(velocity.z[1] - reference[0], field[0] - reference[1], field[1] - reference[2]));
+    errors.push(
+      Math.hypot(velocity.z[1] - reference[0], field[0] - reference[1], field[1] - reference[2]),
+    );
   }
   const ratios = errors.slice(1).map((error, i) => errors[i] / error);
   for (const ratio of ratios) assert.ok(ratio >= 1.8 && ratio <= 2.2);

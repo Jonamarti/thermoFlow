@@ -84,7 +84,11 @@ export interface FixedApertureConvectionState {
 }
 
 export type FixedApertureConvectionAttempt =
-  | { readonly accepted: false; readonly capS: number; readonly projection: FixedApertureProjectionDiagnostics }
+  | {
+      readonly accepted: false;
+      readonly capS: number;
+      readonly projection: FixedApertureProjectionDiagnostics;
+    }
   | { readonly accepted: true; readonly state: FixedApertureConvectionState };
 
 export interface FixedApertureConvectionStepper {
@@ -217,12 +221,23 @@ export function createFixedApertureConvectionStepper(
       // Whole-step independent endpoint energies; stage terms use work/flux identities.
       const k0 = kinetic(grid, velocity);
       const k1 = kinetic(grid, p.velocity);
-      const dm = finite(dtS * m.diagnostics.semidiscreteKineticEnergyRateW + m.diagnostics.eulerCorrectionEnergyJ);
-      const dv = finite(-dtS * v.diagnostics.totalDissipationW + v.diagnostics.eulerCorrectionEnergyJ);
+      const dm = finite(
+        dtS * m.diagnostics.semidiscreteKineticEnergyRateW + m.diagnostics.eulerCorrectionEnergyJ,
+      );
+      const dv = finite(
+        -dtS * v.diagnostics.totalDissipationW + v.diagnostics.eulerCorrectionEnergyJ,
+      );
       const db = b.diagnostics.forceWorkJ;
       const dp = finite(p.diagnostics.residualWorkJ - p.diagnostics.correctionKineticEnergyJ);
       const mechanicalErrorJ = finite(k1 - k0 - compensated([dm, dv, db, dp]));
-      const mechanicalScale = Math.max(k0, k1, Math.abs(dm), Math.abs(dv), Math.abs(db), Math.abs(dp));
+      const mechanicalScale = Math.max(
+        k0,
+        k1,
+        Math.abs(dm),
+        Math.abs(dv),
+        Math.abs(db),
+        Math.abs(dp),
+      );
       if (Math.abs(mechanicalErrorJ) > MECHANICAL_TOLERANCE * mechanicalScale) {
         throw new RangeError("Coupled aperture mechanical balance failed.");
       }
@@ -231,7 +246,9 @@ export function createFixedApertureConvectionStepper(
       const apertureHeat = a.diagnostics.boundaryThermalEnergyJ;
       const wallHeat = t.netBoundaryEnergyJ;
       const thermalErrorJ = finite(u1 - u0 - compensated([apertureHeat, wallHeat]));
-      const thermalRelativeError = finite(thermalErrorJ / Math.max(u0, u1, Math.abs(apertureHeat), Math.abs(wallHeat)));
+      const thermalRelativeError = finite(
+        thermalErrorJ / Math.max(u0, u1, Math.abs(apertureHeat), Math.abs(wallHeat)),
+      );
       if (Math.abs(thermalRelativeError) > THERMAL_TOLERANCE) {
         throw new RangeError("Coupled aperture thermal balance failed.");
       }
