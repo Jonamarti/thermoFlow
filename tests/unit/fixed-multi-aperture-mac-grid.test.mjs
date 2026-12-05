@@ -69,9 +69,18 @@ test("multiple aligned exterior windows have unique face owners, conserved area 
   assert.equal(g.cellCount * g.cellVolumeM3, 8);
   assert.equal(g.apertureFaceCount, 10);
   assert.equal(g.apertureAreaM2, 2.5);
-  assert.deepEqual(g.apertures.map((a) => a.openingId), ["a", "b", "c", "d", "e"]);
-  assert.deepEqual(g.apertures.map((a) => a.faceCount), [2, 2, 4, 1, 1]);
-  assert.deepEqual(g.apertures.map((a) => a.areaM2), [0.5, 0.5, 1, 0.25, 0.25]);
+  assert.deepEqual(
+    g.apertures.map((a) => a.openingId),
+    ["a", "b", "c", "d", "e"],
+  );
+  assert.deepEqual(
+    g.apertures.map((a) => a.faceCount),
+    [2, 2, 4, 1, 1],
+  );
+  assert.deepEqual(
+    g.apertures.map((a) => a.areaM2),
+    [0.5, 0.5, 1, 0.25, 0.25],
+  );
   const counts = { interior: 0, solid: 0, aperture: 0 };
   const perOpening = new Map(plans.map(([id]) => [id, 0]));
   const incidence = new Uint8Array(g.cellCount);
@@ -108,7 +117,10 @@ test("multiple aligned exterior windows have unique face owners, conserved area 
       if (expected) {
         assert.equal(face.boundary, "aperture");
         assert.equal(owner.openingId, expected.id);
-        assert.equal(owner, g.apertures.find((a) => a.openingId === expected.id));
+        assert.equal(
+          owner,
+          g.apertures.find((a) => a.openingId === expected.id),
+        );
         assert.equal(owner.outwardSign, face.minusCell === null ? -1 : 1);
         perOpening.set(expected.id, perOpening.get(expected.id) + 1);
         openArea += face.areaM2;
@@ -143,7 +155,10 @@ test("one active window in the plural API has exact singular topology parity on 
       for (let i = 0; i < g.faceCounts[axis]; i++) {
         const face = g.faceInfo(axis, i);
         assert.deepEqual(face, single.faceInfo(axis, i));
-        assert.equal(g.apertureForFace(axis, i), face.boundary === "aperture" ? g.apertures[0] : null);
+        assert.equal(
+          g.apertureForFace(axis, i),
+          face.boundary === "aperture" ? g.apertures[0] : null,
+        );
       }
     }
   }
@@ -156,12 +171,18 @@ test("canonical ordering, immutable metadata, closed windows and nested alignmen
   scenario.openingStates.reverse();
   const b = createFixedMultiApertureMacGrid(building, scenario);
   assert.deepEqual(a.apertures, b.apertures);
-  assert.deepEqual(a.apertures.map((p) => p.openingId), ["b", "c", "d"]);
+  assert.deepEqual(
+    a.apertures.map((p) => p.openingId),
+    ["b", "c", "d"],
+  );
   assert.equal(a.apertureFaceCount, 7);
   assert.ok(Object.isFrozen(a));
   assert.ok(Object.isFrozen(a.apertures));
   assert.ok(a.apertures.every(Object.isFrozen));
-  const fine = createFixedMultiApertureMacGrid(building, { ...scenario, mesh: { cellSizeM: 0.25 } });
+  const fine = createFixedMultiApertureMacGrid(building, {
+    ...scenario,
+    mesh: { cellSizeM: 0.25 },
+  });
   assert.equal(fine.apertureFaceCount, 28);
   assert.equal(fine.apertureAreaM2, a.apertureAreaM2);
   assert.equal(fine.cellVolumeM3 * fine.cellCount, a.cellVolumeM3 * a.cellCount);
@@ -201,7 +222,10 @@ test("plural topology rejects invalid states and geometry without relaxing singu
   const { building, scenario } = fixture();
   assert.throws(() => createFixedApertureMacGrid(building, scenario), /exactly one open window/);
   assert.throws(() => createSealedMacGrid(building, scenario), /closed/);
-  assert.throws(() => createFixedMultiApertureMacGrid(building, fixture([]).scenario), /at least one/);
+  assert.throws(
+    () => createFixedMultiApertureMacGrid(building, fixture([]).scenario),
+    /at least one/,
+  );
   const partial = fixture(["a", "b"]);
   partial.scenario.openingStates[0].angleRad = Math.PI / 4;
   assert.throws(

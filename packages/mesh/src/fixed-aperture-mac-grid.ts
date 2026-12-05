@@ -1,14 +1,7 @@
 import { inspectBuilding, inspectScenario } from "../../domain/src/index.js";
-import {
-  createRectangularMacLattice,
-  type RectangularMacGrid,
-} from "./rectangular-mac-lattice.js";
+import { createRectangularMacLattice, type RectangularMacGrid } from "./rectangular-mac-lattice.js";
 
-import {
-  alignedAperture,
-  resolveExteriorWindow,
-  type FixedAperture,
-} from "./aligned-aperture.js";
+import { alignedAperture, resolveExteriorWindow, type FixedAperture } from "./aligned-aperture.js";
 
 export type { FixedAperture, FixedApertureFace } from "./aligned-aperture.js";
 

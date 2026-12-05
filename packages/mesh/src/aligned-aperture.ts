@@ -1,9 +1,8 @@
+import type { BuildingGeometry, OpeningState, RoomPlan } from "../../domain/src/index.js";
 import type {
-  BuildingGeometry,
-  OpeningState,
-  RoomPlan,
-} from "../../domain/src/index.js";
-import type { createRectangularMacLattice, RectangularGridFace } from "./rectangular-mac-lattice.js";
+  createRectangularMacLattice,
+  RectangularGridFace,
+} from "./rectangular-mac-lattice.js";
 
 type VerticalAxis = "x" | "y";
 type ApertureBoundary = "solid" | "aperture";
@@ -42,7 +41,6 @@ function alignedEdge(edgeMm: number, lengthMm: number, cells: number): number {
   }
   return product / lengthMm;
 }
-
 
 export function resolveExteriorWindow(
   geometry: BuildingGeometry,

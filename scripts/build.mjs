@@ -17,6 +17,7 @@ await cp("node_modules/three/LICENSE", "dist/vendor/three/LICENSE");
 await cp("apps/web/index.html", "dist/index.html");
 await cp("apps/web/spatial.html", "dist/spatial.html");
 await cp("apps/web/convection.html", "dist/convection.html");
+await cp("apps/web/ventilation.html", "dist/ventilation.html");
 await cp("apps/web/styles.css", "dist/styles.css");
 await writeFile("dist/.nojekyll", "");
 

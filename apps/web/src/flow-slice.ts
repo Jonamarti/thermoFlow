@@ -1,13 +1,15 @@
 import type { SealedMacGrid, Vector3 } from "../../../packages/mesh/src/index.js";
 import type { MacFaceField } from "../../../packages/physics/src/index.js";
-import { sliceAxes, sliceCell, type SlicePlane } from "./thermal-slice.js";
+import { sliceAxes, sliceCell, type SliceGrid, type SlicePlane } from "./thermal-slice.js";
+
+type DisplayGrid = SliceGrid & Pick<SealedMacGrid, "cellCoordinates" | "faceIndex">;
 
 const AXES = ["x", "y", "z"] as const;
 const DIRECTIONS = [0, 1, 2] as const;
 export const DISPLAY_REST_MPS = 1e-10;
 
 /** Average the two adjacent normal MAC faces for display only. */
-export function cellVector(grid: SealedMacGrid, field: MacFaceField, cell: Vector3): Vector3 {
+export function cellVector(grid: DisplayGrid, field: MacFaceField, cell: Vector3): Vector3 {
   const result: [number, number, number] = [0, 0, 0];
   grid.cellIndex(...cell);
   for (const a of DIRECTIONS) {
@@ -23,7 +25,7 @@ export function cellVector(grid: SealedMacGrid, field: MacFaceField, cell: Vecto
   return result;
 }
 
-export function maxDisplayMagnitude(grid: SealedMacGrid, field: MacFaceField): number {
+export function maxDisplayMagnitude(grid: DisplayGrid, field: MacFaceField): number {
   let maximum = 0;
   for (let i = 0; i < grid.cellCount; i++) {
     const magnitude = Math.hypot(...cellVector(grid, field, grid.cellCoordinates(i)));
@@ -35,7 +37,7 @@ export function maxDisplayMagnitude(grid: SealedMacGrid, field: MacFaceField): n
 
 /** Raster and glyphs share the same top-down row convention as temperature. */
 export function vectorSlice(
-  grid: SealedMacGrid,
+  grid: DisplayGrid,
   field: MacFaceField,
   plane: SlicePlane,
   layer: number,
@@ -67,7 +69,7 @@ export const cellVelocity = cellVector;
 export const maxDisplaySpeed = maxDisplayMagnitude;
 
 export function flowSlice(
-  grid: SealedMacGrid,
+  grid: DisplayGrid,
   field: MacFaceField,
   plane: SlicePlane,
   layer: number,

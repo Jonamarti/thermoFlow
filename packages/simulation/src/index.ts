@@ -109,3 +109,8 @@ export {
   type FixedApertureClockBalance,
   type FixedApertureConvectionSnapshot,
 } from "./fixed-aperture-convection-simulation.js";
+
+export {
+  diagnoseFixedApertureHeightProfile,
+  type ApertureHeightBand,
+} from "./fixed-aperture-height-profile.js";
