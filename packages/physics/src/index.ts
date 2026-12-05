@@ -127,6 +127,14 @@ export {
 } from "./fixed-aperture-pressure-projection.js";
 
 export {
+  createFixedApertureThermalAdvection,
+  type ApertureThermalPowers,
+  type FixedApertureAdvectionDiagnostics,
+  type FixedApertureAdvectionStep,
+  type FixedApertureThermalAdvection,
+} from "./fixed-aperture-thermal-advection.js";
+
+export {
   createFixedApertureDualCarrier,
   type ClippedDualCell,
   type ClippedDualInterface,

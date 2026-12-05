@@ -132,9 +132,7 @@ export function createFixedApertureDualCarrier(
           const primalFaceIndex = grid.faceIndex(axis, ...crossing);
           const primalFace = grid.faceInfo(axis, primalFaceIndex);
           const areaM2 = primalFace.areaM2 / 2;
-          const outwardVolumeFlowM3S = finite(
-            side * flow(areaM2, carrier[axis][primalFaceIndex]!),
-          );
+          const outwardVolumeFlowM3S = finite(side * flow(areaM2, carrier[axis][primalFaceIndex]!));
           if (outside) {
             if (primalFace.boundary === "interior") {
               throw new Error("Interior primal face at physical dual boundary.");
