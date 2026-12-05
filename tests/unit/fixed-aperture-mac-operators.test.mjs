@@ -18,9 +18,7 @@ function fixture(axis, sign, lengths, h, full = false) {
   const normal = axis === "x" ? 0 : 1;
   const tangent = 1 - normal;
   const mm = (value) => Math.round(value * 1000);
-  const wallId = [axis, sign === -1 ? 0 : mm(lengths[normal]), 0, mm(lengths[tangent])].join(
-    ":",
-  );
+  const wallId = [axis, sign === -1 ? 0 : mm(lengths[normal]), 0, mm(lengths[tangent])].join(":");
   const building = {
     schemaVersion: 1,
     id: "open-operators",
@@ -75,7 +73,7 @@ test("single aperture cell has half-distance gradient, signed divergence and no 
       const index = sign === -1 ? 0 : 1;
       const pressure = new Float64Array([3]);
       const gradient = op.gradient(pressure);
-      near(gradient[axis][index], -sign * 6 / d);
+      near(gradient[axis][index], (-sign * 6) / d);
       for (const a of axes) {
         for (let i = 0; i < g.faceCounts[a]; i++) {
           const open = a === axis && i === index;
@@ -194,8 +192,9 @@ test("mixed summation by parts, quadratic form and integrated divergence hold on
       const op = operators(axis, sign);
       const g = op.grid;
       for (let k = 1; k <= 8; k++) {
-        const q = Float64Array.from({ length: g.cellCount }, (_, i) =>
-          Math.sin(k * 1.7 + i * 0.89) + 0.23 * Math.cos(i * 0.37 + k),
+        const q = Float64Array.from(
+          { length: g.cellCount },
+          (_, i) => Math.sin(k * 1.7 + i * 0.89) + 0.23 * Math.cos(i * 0.37 + k),
         );
         const field = op.zeroFaceField();
         for (const a of axes) {
@@ -220,9 +219,7 @@ test("mixed summation by parts, quadratic form and integrated divergence hold on
           for (let i = 0; i < field[a].length; i++) {
             const f = g.faceInfo(a, i);
             const weight =
-              f.boundary === "solid"
-                ? 0
-                : g.cellVolumeM3 * (f.boundary === "aperture" ? 0.5 : 1);
+              f.boundary === "solid" ? 0 : g.cellVolumeM3 * (f.boundary === "aperture" ? 0.5 : 1);
             assert.equal(op.faceDualVolumeM3(a, i), weight);
             adjoint += weight * gradient[a][i] * field[a][i];
             quadratic += weight * gradient[a][i] ** 2;
@@ -255,9 +252,7 @@ test("mixed Neumann/Dirichlet full-face eigenmode has second-order spatial refin
   for (const n of [8, 16, 32, 64]) {
     const op = operators("x", 1, [1, 0.01, 0.01], 1 / n, true);
     assert.deepEqual(op.grid.shape, [n, 1, 1]);
-    const q = Float64Array.from({ length: n }, (_, i) =>
-      Math.cos((Math.PI * (i + 0.5)) / (2 * n)),
-    );
+    const q = Float64Array.from({ length: n }, (_, i) => Math.cos((Math.PI * (i + 0.5)) / (2 * n)));
     const lambda = 4 * n ** 2 * Math.sin(Math.PI / (4 * n)) ** 2;
     const exact = (Math.PI / 2) ** 2;
     const result = op.negativeLaplacian(q);
