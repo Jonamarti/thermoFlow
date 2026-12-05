@@ -73,7 +73,10 @@ function balance(op, old, result) {
   const sum = (field) => field.reduce((total, value) => total + value, 0);
   near(result.diagnostics.internalEnergyJ, capacity * sum(result.temperatureK), 1e-7);
   near(capacity * (sum(result.temperatureK) - sum(old)), result.netBoundaryEnergyJ, 1e-7);
-  near(result.netBoundaryEnergyJ, Object.values(result.surfaceEnergyJ).reduce((a, b) => a + b, 0));
+  near(
+    result.netBoundaryEnergyJ,
+    Object.values(result.surfaceEnergyJ).reduce((a, b) => a + b, 0),
+  );
   assert.ok(Math.abs(result.relativeEnergyError) <= 1e-12);
 }
 
