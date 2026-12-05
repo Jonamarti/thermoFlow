@@ -226,8 +226,13 @@ test("post-projection cap retries advance the whole interval and count rejected 
   sim.advanceTo(4);
   const s = sim.snapshot();
   assert.equal(s.elapsedS, 4);
-  assert.ok(s.work.attempts > s.work.accepted);
-  assert.ok(s.work.accepted > 1);
+  // Independent three-degree-of-freedom adaptive recurrence, documented on #87.
+  assert.equal(s.work.attempts, 8);
+  assert.equal(s.work.accepted, 5);
+  near(s.velocity.z[1], 0.33465008236534866);
+  near(s.temperatureK[0], 301.04807322232085);
+  near(s.temperatureK[1], 303.1148201866783);
+  near(s.balance.grossInflowM3, 1.2691110873265465);
   assert.equal(s.work.attemptFaceUpdates, s.work.attempts * sim.grid.totalFaceCount);
   assert.ok(s.work.pressureIterations >= s.work.attempts);
   assert.ok(s.balance.grossInflowM3 > 0);
