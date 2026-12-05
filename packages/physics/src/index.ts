@@ -160,3 +160,8 @@ export {
   createFixedApertureBuoyancy,
   type FixedApertureBuoyancy,
 } from "./fixed-aperture-buoyancy.js";
+
+export {
+  createFixedApertureWallDiffusion,
+  type FixedApertureWallDiffusion,
+} from "./fixed-aperture-wall-diffusion.js";
