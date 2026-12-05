@@ -29,9 +29,12 @@ test(
         (commit) => document.querySelector("#open-version").textContent === commit,
         version.commit,
       );
-      const value = async (id) => Number(await page.locator("#open-" + id).getAttribute("data-value"));
-      const time = async () => Number(await page.locator("#open-clock").getAttribute("data-seconds"));
-      const vectors = async () => Number(await page.locator("#open-arrows").getAttribute("data-arrows"));
+      const value = async (id) =>
+        Number(await page.locator("#open-" + id).getAttribute("data-value"));
+      const time = async () =>
+        Number(await page.locator("#open-clock").getAttribute("data-seconds"));
+      const vectors = async () =>
+        Number(await page.locator("#open-arrows").getAttribute("data-arrows"));
       const samples = async () =>
         Number(await page.locator("#open-history-path").getAttribute("data-samples"));
       const near = (a, b, tol = 1e-8) => assert.ok(Math.abs(a - b) <= tol, a + " != " + b);

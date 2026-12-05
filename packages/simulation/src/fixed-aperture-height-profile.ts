@@ -52,8 +52,7 @@ export function diagnoseFixedApertureHeightProfile(
     );
   }
   // Independent ordinary sums can accumulate roundoff with the number of faces.
-  const tolerance =
-    64 * Number.EPSILON * a.faceCount * (expected.inflowM3S + expected.outflowM3S);
+  const tolerance = 64 * Number.EPSILON * a.faceCount * (expected.inflowM3S + expected.outflowM3S);
   if (
     ![totalIn, totalOut, totalNet, tolerance].every(Number.isFinite) ||
     Math.abs(totalIn - expected.inflowM3S) > tolerance ||

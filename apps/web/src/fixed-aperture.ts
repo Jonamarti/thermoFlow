@@ -200,10 +200,26 @@ function drawField(): void {
     const ex = x + dx;
     const ey = y + dy;
     segments.push(
-      "M" + x + " " + y + "L" + ex + " " + ey +
-        "M" + (ex - dx * 0.3 - dy * 0.2) + " " + (ey - dy * 0.3 + dx * 0.2) +
-        "L" + ex + " " + ey +
-        "L" + (ex - dx * 0.3 + dy * 0.2) + " " + (ey - dy * 0.3 - dx * 0.2),
+      "M" +
+        x +
+        " " +
+        y +
+        "L" +
+        ex +
+        " " +
+        ey +
+        "M" +
+        (ex - dx * 0.3 - dy * 0.2) +
+        " " +
+        (ey - dy * 0.3 + dx * 0.2) +
+        "L" +
+        ex +
+        " " +
+        ey +
+        "L" +
+        (ex - dx * 0.3 + dy * 0.2) +
+        " " +
+        (ey - dy * 0.3 - dx * 0.2),
     );
   }
   context.putImageData(image, 0, 0);
@@ -211,16 +227,15 @@ function drawField(): void {
   overlay.setAttribute("data-arrows", String(segments.length));
   arrowPath.setAttribute("d", segments.join(" "));
   const crossesWindow =
-    (plane === "xz" && position < 0.5) ||
-    (plane === "xy" && position >= 0.5 && position < 1.5);
-  aperturePath.setAttribute(
-    "d",
-    crossesWindow ? (plane === "xz" ? "M2 .5V1.5" : "M2 .5V1") : "",
-  );
+    (plane === "xz" && position < 0.5) || (plane === "xy" && position >= 0.5 && position < 1.5);
+  aperturePath.setAttribute("d", crossesWindow ? (plane === "xz" ? "M2 .5V1.5" : "M2 .5V1") : "");
   text("open-position", axes[a.normal] + " = " + format.format(position) + " m");
   text(
     "open-orientation",
-    axes[a.horizontal] + " → " + axes[a.vertical] + " ↑ · " +
+    axes[a.horizontal] +
+      " → " +
+      axes[a.vertical] +
+      " ↑ · " +
       (crossesWindow ? "Ventana en verde." : "El corte no atraviesa la ventana."),
   );
   const label = (v: number) => format.format(unit === "°C" ? v - 273.15 : v) + " " + unit;
@@ -235,9 +250,15 @@ function drawField(): void {
   const speed = Math.hypot(...cellVector(g, state.velocity, cell));
   text(
     "open-probe",
-    g.cellCenterM(i).map((v, a) => axes[a] + " " + format.format(v) + " m").join(" · ") +
-      " · " + format.format(state.temperatureK[i]! - 273.15) + " °C · " +
-      format.format(speed) + " m/s" +
+    g
+      .cellCenterM(i)
+      .map((v, a) => axes[a] + " " + format.format(v) + " m")
+      .join(" · ") +
+      " · " +
+      format.format(state.temperatureK[i]! - 273.15) +
+      " °C · " +
+      format.format(speed) +
+      " m/s" +
       (pressure ? " · " + format.format(pressure[i]!) + " Pa" : ""),
   );
   metric("open-max", maximum, "m/s");
@@ -262,9 +283,14 @@ function draw(): void {
   text("open-steps", String(s.work.accepted) + " / " + String(s.work.attempts));
   text(
     "open-active",
-    g.shape.join(" × ") + " = " + g.cellCount + " celdas · " +
-      format.format(initialK - 273.15) + " / " +
-      format.format(s.configuration.exteriorTemperatureK - 273.15) + " °C",
+    g.shape.join(" × ") +
+      " = " +
+      g.cellCount +
+      " celdas · " +
+      format.format(initialK - 273.15) +
+      " / " +
+      format.format(s.configuration.exteriorTemperatureK - 273.15) +
+      " °C",
   );
   // Native height bands are computed from the current snapshot by the simulation package.
   const profile = element("open-profile", HTMLElement);
@@ -335,8 +361,11 @@ function handle(operation: () => void): void {
     outside.disabled = false;
     mesh.disabled = false;
     error.hidden = false;
-    error.textContent = "Simulación detenida · último estado físico aceptado: " +
-      format.format(state.elapsedS) + " s · " + String(reason);
+    error.textContent =
+      "Simulación detenida · último estado físico aceptado: " +
+      format.format(state.elapsedS) +
+      " s · " +
+      String(reason);
   }
 }
 
@@ -350,12 +379,15 @@ function advance(): void {
 function schedule(): void {
   if (!running) return;
   const speed = Number(pace.value);
-  timer = window.setTimeout(() => {
-    timer = undefined;
-    if (!running) return;
-    handle(advance);
-    schedule();
-  }, 1000 * STEP_S / speed);
+  timer = window.setTimeout(
+    () => {
+      timer = undefined;
+      if (!running) return;
+      handle(advance);
+      schedule();
+    },
+    (1000 * STEP_S) / speed,
+  );
 }
 
 apply.addEventListener("click", () =>
@@ -399,12 +431,14 @@ for (const input of [mode, layer, scale, arrows]) {
 canvas.addEventListener("click", (event) =>
   handle(() => {
     const rect = canvas.getBoundingClientRect();
-    column = Math.min(canvas.width - 1, Math.max(0,
-      Math.floor((event.clientX - rect.left) / rect.width * canvas.width),
-    ));
-    row = Math.min(canvas.height - 1, Math.max(0,
-      Math.floor((event.clientY - rect.top) / rect.height * canvas.height),
-    ));
+    column = Math.min(
+      canvas.width - 1,
+      Math.max(0, Math.floor(((event.clientX - rect.left) / rect.width) * canvas.width)),
+    );
+    row = Math.min(
+      canvas.height - 1,
+      Math.max(0, Math.floor(((event.clientY - rect.top) / rect.height) * canvas.height)),
+    );
   }),
 );
 window.addEventListener("pagehide", stop);
