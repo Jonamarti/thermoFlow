@@ -125,3 +125,11 @@ export {
   type FixedAperturePressureProjection,
   type FixedApertureProjectionDiagnostics,
 } from "./fixed-aperture-pressure-projection.js";
+
+export {
+  createFixedApertureDualCarrier,
+  type ClippedDualCell,
+  type ClippedDualInterface,
+  type DualInterfaceKind,
+  type FixedApertureDualCarrier,
+} from "./fixed-aperture-dual-carrier.js";
