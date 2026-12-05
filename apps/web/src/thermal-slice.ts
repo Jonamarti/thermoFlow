@@ -1,5 +1,10 @@
 import type { SealedMacGrid } from "../../../packages/mesh/src/index.js";
 
+export type SliceGrid = Pick<
+  SealedMacGrid,
+  "shape" | "spacingM" | "lengthsM" | "originM" | "cellCount" | "cellIndex"
+>;
+
 export type SlicePlane = "xy" | "xz" | "yz";
 type Direction = 0 | 1 | 2;
 type Cell = readonly [number, number, number];
@@ -34,7 +39,7 @@ function indexWithin(value: number, length: number): void {
 }
 
 export function sliceCell(
-  grid: SealedMacGrid,
+  grid: SliceGrid,
   plane: SlicePlane,
   layer: number,
   column: number,
@@ -53,7 +58,7 @@ export function sliceCell(
 
 /** Presentation-only indexing; never alters or interpolates the solver field. */
 export function extractTemperatureSlice(
-  grid: SealedMacGrid,
+  grid: SliceGrid,
   field: Float64Array,
   plane: SlicePlane,
   layer: number,
