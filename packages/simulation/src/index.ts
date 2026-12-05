@@ -101,3 +101,11 @@ export {
   type FixedApertureConvectionAttempt,
   type FixedApertureConvectionStepper,
 } from "./fixed-aperture-convection-step.js";
+
+export {
+  FixedApertureConvectionSimulation,
+  type FixedApertureClockOptions,
+  type FixedApertureClockLimits,
+  type FixedApertureClockBalance,
+  type FixedApertureConvectionSnapshot,
+} from "./fixed-aperture-convection-simulation.js";
