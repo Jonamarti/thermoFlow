@@ -62,10 +62,7 @@ function checkLedger(d) {
   near(d.kineticRateIdentityErrorW, 0);
   near(d.energyIdentityErrorJ, 0);
   near(d.directKineticEnergyRateW, -d.totalDissipationW);
-  near(
-    d.kineticEnergyChangeJ,
-    -d.dtS * d.totalDissipationW + d.eulerCorrectionEnergyJ,
-  );
+  near(d.kineticEnergyChangeJ, -d.dtS * d.totalDissipationW + d.eulerCorrectionEnergyJ);
   assert.ok(d.finalKineticEnergyJ <= d.initialKineticEnergyJ + 1e-12);
   assert.ok(d.maxFinalAbsComponentMps <= d.maxInitialAbsComponentMps + 1e-12);
 }
@@ -166,7 +163,8 @@ function reference(grid, component, index, field) {
       let rate = 0;
       let neighbor = 0;
       if (!outside) {
-        const area = grid.faceAreasM2[axis] * (direction === normal ? 1 : volume / grid.cellVolumeM3);
+        const area =
+          grid.faceAreasM2[axis] * (direction === normal ? 1 : volume / grid.cellVolumeM3);
         rate = (nu * area) / (grid.spacingM[direction] * volume);
         neighbor = field[component][grid.faceIndex(component, ...adjacent)];
       } else if (direction !== normal) {
@@ -246,7 +244,9 @@ test("anisotropic partial aperture matches independent stencil and mass-weighted
       checkLedger(rb.diagnostics);
     }
   }
-  t.diagnostic(JSON.stringify({ kind: "open-viscosity-stencil", checked, maxError, maxSymmetryError }));
+  t.diagnostic(
+    JSON.stringify({ kind: "open-viscosity-stencil", checked, maxError, maxSymmetryError }),
+  );
 });
 
 test("full aperture mixed sine mode gives second-order spatial viscous refinement", (t) => {
@@ -258,14 +258,18 @@ test("full aperture mixed sine mode gives second-order spatial viscous refinemen
     const op = createFixedApertureViscosity(grid, viscosity, rho);
     const dt = op.maxStableStepS / 4;
     const lambda =
-      4 * viscosity * n ** 2 * (Math.sin(Math.PI / (4 * n)) ** 2 + 2 * Math.sin(Math.PI / (2 * n)) ** 2);
+      4 *
+      viscosity *
+      n ** 2 *
+      (Math.sin(Math.PI / (4 * n)) ** 2 + 2 * Math.sin(Math.PI / (2 * n)) ** 2);
     const exactLambda = 2.25 * viscosity * Math.PI ** 2;
     for (const axis of axes) {
       for (let i = 0; i < field[axis].length; i++) {
         const face = grid.faceInfo(axis, i);
         if (face.boundary === "solid") continue;
         const [x, y, z] = face.centerM;
-        field[axis][i] = Math.sin((Math.PI * x) / 2) * Math.sin(Math.PI * y) * Math.sin(Math.PI * z);
+        field[axis][i] =
+          Math.sin((Math.PI * x) / 2) * Math.sin(Math.PI * y) * Math.sin(Math.PI * z);
       }
     }
     const result = op.step(field, dt);
