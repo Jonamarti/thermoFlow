@@ -119,3 +119,11 @@ export {
   type ApertureVolumeFlow,
   type FixedApertureMacOperators,
 } from "./fixed-aperture-mac-operators.js";
+
+export {
+  createFixedApertureThermalAdvection,
+  type ApertureThermalPowers,
+  type FixedApertureAdvectionDiagnostics,
+  type FixedApertureAdvectionStep,
+  type FixedApertureThermalAdvection,
+} from "./fixed-aperture-thermal-advection.js";
