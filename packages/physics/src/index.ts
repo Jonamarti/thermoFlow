@@ -148,3 +148,10 @@ export {
   type FixedApertureMomentumDiagnostics,
   type FixedApertureMomentumStep,
 } from "./fixed-aperture-momentum-advection.js";
+
+export {
+  createFixedApertureViscosity,
+  type FixedApertureViscosity,
+  type FixedApertureViscosityDiagnostics,
+  type FixedApertureViscosityStep,
+} from "./fixed-aperture-viscosity.js";
