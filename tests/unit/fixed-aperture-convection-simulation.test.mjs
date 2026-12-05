@@ -11,6 +11,7 @@ import {
 } from "../../dist/packages/physics/src/index.js";
 import {
   createFixedApertureConvectionStepper,
+  diagnoseFixedApertureHeightProfile,
   FixedApertureConvectionSimulation,
 } from "../../dist/packages/simulation/src/index.js";
 
@@ -365,4 +366,41 @@ test("pressure work, invalid targets, thermal failures and invalid initial field
   const checkpoint = sim.snapshot();
   assert.throws(() => sim.advanceTo(0));
   assert.deepEqual(sim.snapshot(), checkpoint);
+});
+
+test("height profile resolves independent gross and signed flow on every aperture orientation", () => {
+  for (const axis of ["x", "y"]) {
+    for (const sign of [-1, 1]) {
+      const { building, scenario } = fixture(axis, sign, [2, 2, 2], 0.5, true);
+      const sim = new FixedApertureConvectionSimulation(building, scenario, options);
+      const g = sim.grid;
+      const a = g.aperture;
+      const velocity = createFixedApertureMacOperators(g).zeroFaceField();
+      for (let k = a.zStartIndex; k < a.zEndIndex; k++) {
+        for (let j = a.tangentStartIndex; j < a.tangentEndIndex; j++) {
+          const i =
+            axis === "x"
+              ? g.faceIndex(axis, a.facePlaneIndex, j, k)
+              : g.faceIndex(axis, j, a.facePlaneIndex, k);
+          // Both signs occur in each height band; gross flow is not the signed sum.
+          const speeds = k === a.zStartIndex ? [-2, 1] : [-1, 2];
+          velocity[axis][i] = sign * speeds[j - a.tangentStartIndex];
+        }
+      }
+      const before = velocity[axis].slice();
+      const result = diagnoseFixedApertureHeightProfile(g, velocity);
+      assert.deepEqual(result, [
+        { zLowM: 0.5, zHighM: 1, inflowM3S: 0.5, outflowM3S: 0.25, netOutwardM3S: -0.25 },
+        { zLowM: 1, zHighM: 1.5, inflowM3S: 0.25, outflowM3S: 0.5, netOutwardM3S: 0.25 },
+      ]);
+      assert.deepEqual(velocity[axis], before);
+      assert.ok(Object.isFrozen(result));
+      assert.ok(result.every(Object.isFrozen));
+      const solid = Array.from({ length: g.faceCounts.z }, (_, i) => i).find(
+        (i) => g.faceInfo("z", i).boundary === "solid",
+      );
+      velocity.z[solid] = 1;
+      assert.throws(() => diagnoseFixedApertureHeightProfile(g, velocity), /solid boundary/);
+    }
+  }
 });

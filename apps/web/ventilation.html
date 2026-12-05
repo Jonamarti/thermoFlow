@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#142633">
+  <title>ThermoFlow · Laboratorio de ventilación</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="./">Thermo<span>Flow</span></a><span class="tag">Laboratorio 04 · Ventilación CPU Float64</span></header>
+  <main>
+    <div class="intro">
+      <p class="eyebrow">04 / VENTILACIÓN NATURAL</p>
+      <h1>Habitación con una ventana abierta</h1>
+      <p>Recinto 2 × 1 × 2 m (4 m³). Ventana fija de 0,5 × 1 m en la pared X máxima, entre 0,5 y 1,5 m de altura, sin viento. Paredes, suelo y techo aislantes. <a href="./convection.html">Volver a convección cerrada</a>.</p>
+      <p class="flow-warning">Diagnóstico experimental: coeficientes sintéticos de referencia, resolución limitada. No predicción calibrada de una vivienda. La ventana permanece abierta durante todo el ensayo.</p>
+    </div>
+    <div class="layout">
+      <section class="card spatial-view" aria-label="Campos de ventilación calculados">
+        <p class="eyebrow">CORTE DEL CAMPO 3D</p>
+        <div class="spatial-selectors">
+          <div><label for="open-mode">Capa</label><select id="open-mode"><option value="temperature">Temperatura</option><option value="speed">Módulo de velocidad</option><option value="pressure" disabled>Presión de perturbación</option></select></div>
+          <div><label for="open-plane">Plano</label><select id="open-plane"><option value="xz">XZ · altura</option><option value="xy">XY · planta</option><option value="yz">YZ · lateral</option></select></div>
+          <div><label for="open-scale">Escala</label><select id="open-scale"><option value="fixed">Fija · comparaciones</option><option value="auto">Automática · campo completo</option></select></div>
+          <div><label class="flow-check"><input id="open-vectors" type="checkbox" checked> Superponer flechas de aire</label></div>
+        </div>
+        <label for="open-layer">Posición del corte <output id="open-position"></output></label>
+        <input id="open-layer" type="range" min="0" max="1" step="1" value="0">
+        <div class="raster-frame">
+          <div class="raster-wrap" id="open-raster">
+            <canvas id="open-canvas" role="img" aria-label="Corte de temperatura, velocidad o presión calculada"></canvas>
+            <svg id="open-arrows" preserveAspectRatio="none" aria-hidden="true">
+              <path id="open-arrow-path" fill="none" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/>
+              <path id="open-window-path" fill="none" vector-effect="non-scaling-stroke"/>
+            </svg>
+            <div id="open-probe-marker" aria-hidden="true"></div>
+          </div>
+        </div>
+        <div class="legend-bar" aria-hidden="true"></div>
+        <div class="legend-labels"><span id="open-low"></span><span id="open-high"></span></div>
+        <p class="cutaway" id="open-orientation"></p>
+        <p class="cutaway" id="open-arrow-scale"></p>
+        <p class="cutaway">Flechas: promedio de caras MAC proyectado en el plano; no trayectorias. La presión es perturbación respecto al reservorio exterior, no presión atmosférica ni media cero. Pulsa una celda para consultar la sonda.</p>
+        <p class="eyebrow">SONDA VIRTUAL</p>
+        <p id="open-probe"></p>
+        <p class="eyebrow">TEMPERATURA MEDIA · TIEMPO FÍSICO</p>
+        <div class="legend-labels"><span id="open-chart-low"></span><span id="open-chart-high"></span></div>
+        <svg id="open-history" viewBox="0 0 320 125" role="img" aria-label="Historia de la temperatura media calculada">
+          <path d="M35 12V104H310" fill="none" stroke="#8094a1"/>
+          <path id="open-history-path" fill="none" stroke="#205f83" stroke-width="2"/>
+          <text x="35" y="119" font-size="10">0 s</text><text x="310" y="119" text-anchor="end" font-size="10">10 s</text>
+        </svg>
+      </section>
+      <section class="controls card" aria-label="Controles del laboratorio de ventilación">
+        <p class="eyebrow">CONDICIONES DEL ENSAYO</p>
+        <div class="spatial-selectors">
+          <div><label for="open-inside">Interior inicial (°C)</label><input id="open-inside" type="number" min="5" max="45" step="any" value="31.85"></div>
+          <div><label for="open-outside">Exterior (°C)</label><input id="open-outside" type="number" min="5" max="45" step="any" value="26.85"></div>
+        </div>
+        <label for="open-mesh">Resolución espacial</label>
+        <select id="open-mesh"><option value="0.5">50 cm · 32 celdas</option><option value="0.25">25 cm · 256 celdas</option></select>
+        <button id="open-apply" type="button" class="secondary">Iniciar nuevo ensayo con estos valores</button>
+        <p class="cutaway">Contraste máximo de 5 K en este visor. Los cambios se aplican solo al crear un ensayo y reinician el reloj. Configuración activa: <strong id="open-active"></strong>.</p>
+        <p class="cutaway">Referencia #88: k = 8,616 W/(m·K), ν = 0,05 m²/s, β = 0,01/K, g = 10 m/s². Son parámetros de verificación, no propiedades realistas del aire.</p>
+        <label for="open-pace">Ritmo solicitado de reproducción</label>
+        <select id="open-pace"><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="4">4×</option></select>
+        <div class="clock"><span>Tiempo físico</span><strong id="open-clock" data-seconds="0">0 / 10 s</strong></div>
+        <div class="inline actions"><button id="open-run" type="button">Iniciar</button><button id="open-step" type="button" class="secondary">+0,125 s</button></div>
+        <button id="open-reset" type="button" class="secondary">Reiniciar ensayo activo</button>
+        <p class="cutaway">Cada avance solicita 0,125 s físicos; máximo dt = 1/64 s. El ritmo solo cambia la espera entre avances, nunca el método ni el paso solicitado. La velocidad efectiva depende del equipo; no se recupera tiempo atrasado.</p>
+        <div class="readouts">
+          <div class="readout"><span>Temperatura media</span><strong id="open-mean"></strong></div>
+          <div class="readout cold"><span>Velocidad máx. en centro</span><strong id="open-max"></strong></div>
+          <div class="readout cold"><span>Entrada instantánea</span><strong id="open-in"></strong></div>
+          <div class="readout"><span>Salida instantánea</span><strong id="open-out"></strong></div>
+        </div>
+        <dl>
+          <div><dt>Caudal neto hacia fuera</dt><dd id="open-net"></dd></div>
+          <div><dt>Volumen entrante acumulado</dt><dd id="open-gross"></dd></div>
+          <div><dt>Calor neto por ventana</dt><dd id="open-heat"></dd></div>
+          <div><dt>Error térmico acumulado</dt><dd id="open-energy"></dd></div>
+          <div><dt>Error de balance de volumen</dt><dd id="open-volume-error"></dd></div>
+          <div><dt>Divergencia máxima</dt><dd id="open-divergence"></dd></div>
+          <div><dt>Último dt</dt><dd id="open-dt"></dd></div>
+          <div><dt>Subpasos aceptados / intentos</dt><dd id="open-steps"></dd></div>
+        </dl>
+        <p id="open-error" role="alert" hidden></p>
+      </section>
+    </div>
+    <section class="card controls boundary-panel" aria-label="Perfil de caudal en la ventana">
+      <p class="eyebrow">VENTANA · PERFIL VERTICAL</p>
+      <h2>Intercambio por altura</h2>
+      <p class="cutaway">Franjas de la malla nativa, caudales en litros por segundo. Entrada y salida son magnitudes brutas positivas; neto es positivo hacia fuera. Los valores provienen de velocidades normales y áreas de las caras reales del solucionador. No son velocidades de flechas ni caudal estimado.</p>
+      <table class="open-profile-table">
+        <thead><tr><th scope="col">Altura</th><th scope="col">Entra (l/s)</th><th scope="col">Sale (l/s)</th><th scope="col">Neto (l/s)</th></tr></thead>
+        <tbody id="open-profile"></tbody>
+      </table>
+    </section>
+    <footer><span>ThermoFlow · <span id="open-version">Versión sin verificar</span></span><a href="https://github.com/Jonamarti/thermoFlow/issues/89">Desarrollo del visor ↗</a></footer>
+  </main>
+  <script type="module" src="./apps/web/src/fixed-aperture.js"></script>
+</body>
+</html>
