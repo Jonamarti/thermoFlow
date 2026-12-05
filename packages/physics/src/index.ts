@@ -125,3 +125,11 @@ export {
   type FixedAperturePressureProjection,
   type FixedApertureProjectionDiagnostics,
 } from "./fixed-aperture-pressure-projection.js";
+
+export {
+  createFixedApertureThermalAdvection,
+  type ApertureThermalPowers,
+  type FixedApertureAdvectionDiagnostics,
+  type FixedApertureAdvectionStep,
+  type FixedApertureThermalAdvection,
+} from "./fixed-aperture-thermal-advection.js";
