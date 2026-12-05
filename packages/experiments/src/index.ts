@@ -36,3 +36,12 @@ export {
 } from "./velocity-peak-sampling.js";
 
 export { runRobinCoolingBenchmark, type RobinCoolingSuite } from "./robin-cooling-benchmark.js";
+
+export { runApertureRefinement, type ApertureRefinementSuite } from "./aperture-refinement.js";
+
+export {
+  restrictApertureObservation,
+  compareApertureObservations,
+  type ApertureObservation,
+  type ApertureFieldDifference,
+} from "./aperture-observation.js";
