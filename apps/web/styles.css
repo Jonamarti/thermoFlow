@@ -584,3 +584,31 @@ footer a {
 .open-profile-table th:first-child {
   text-align: left;
 }
+
+/* Allow every ventilation grid track and readout to shrink on narrow screens. */
+.ventilation-lab .controls {
+  min-width: 0;
+}
+.ventilation-lab .controls button {
+  white-space: normal;
+  min-width: 0;
+}
+.ventilation-lab .readouts,
+.ventilation-lab dl {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ventilation-lab .readout {
+  min-width: 0;
+}
+.ventilation-lab .readout strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ventilation-lab dd {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 780px) {
+  .ventilation-lab .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

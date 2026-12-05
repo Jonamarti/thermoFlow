@@ -122,7 +122,15 @@ test(
       assert.equal(await page.locator("#open-apply").isEnabled(), true);
       await page.setViewportSize({ width: 390, height: 844 });
       await page.screenshot({ path: "artifacts/ventilation-mobile.png", fullPage: true });
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      const layout = await page.evaluate(() => ({
+        viewport: innerWidth,
+        document: document.documentElement.scrollWidth,
+        overflow: [...document.querySelectorAll("body *")]
+          .filter((node) => node.getBoundingClientRect().right > innerWidth + 1)
+          .map((node) => node.id || node.tagName)
+          .slice(0, 12),
+      }));
+      assert.ok(layout.document <= layout.viewport, JSON.stringify(layout));
       assert.deepEqual(errors, []);
     } finally {
       if (browser) await browser.close();
