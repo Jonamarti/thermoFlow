@@ -121,6 +121,12 @@ export {
 } from "./fixed-aperture-mac-operators.js";
 
 export {
+  projectFixedApertureVelocity,
+  type FixedAperturePressureProjection,
+  type FixedApertureProjectionDiagnostics,
+} from "./fixed-aperture-pressure-projection.js";
+
+export {
   createFixedApertureThermalAdvection,
   type ApertureThermalPowers,
   type FixedApertureAdvectionDiagnostics,

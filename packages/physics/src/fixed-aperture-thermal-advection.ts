@@ -203,7 +203,9 @@ export function createFixedApertureThermalAdvection(
     const referencePower = finite(
       VOLUMETRIC_HEAT_CAPACITY * exteriorTemperatureK * volumeFlow.netOutwardM3S,
     );
-    const powerIdentityError = finite(boundaryThermalPowerW - boundarySensiblePowerW + referencePower);
+    const powerIdentityError = finite(
+      boundaryThermalPowerW - boundarySensiblePowerW + referencePower,
+    );
     if (
       Math.abs(powerIdentityError) >
       ENERGY_RELATIVE_TOLERANCE *

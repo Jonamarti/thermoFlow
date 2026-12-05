@@ -69,10 +69,8 @@ function exchange(grid, signedFlow, lowZ = 0) {
   const z = [0, 0, lowZ + 1];
   z[normal] = sign === -1 ? 0 : grid.shape[normal] - 1;
   const velocity = createFixedApertureMacOperators(grid).zeroFaceField();
-  velocity[axis][grid.faceIndex(axis, ...low)] =
-    (-sign * signedFlow) / grid.faceAreasM2[axis];
-  velocity[axis][grid.faceIndex(axis, ...high)] =
-    (sign * signedFlow) / grid.faceAreasM2[axis];
+  velocity[axis][grid.faceIndex(axis, ...low)] = (-sign * signedFlow) / grid.faceAreasM2[axis];
+  velocity[axis][grid.faceIndex(axis, ...high)] = (sign * signedFlow) / grid.faceAreasM2[axis];
   velocity.z[grid.faceIndex("z", ...z)] = signedFlow / grid.faceAreasM2.z;
   return { velocity, low, high, z };
 }
