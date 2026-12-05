@@ -141,3 +141,10 @@ export {
   type DualInterfaceKind,
   type FixedApertureDualCarrier,
 } from "./fixed-aperture-dual-carrier.js";
+
+export {
+  createFixedApertureMomentumAdvection,
+  type FixedApertureMomentumAdvection,
+  type FixedApertureMomentumDiagnostics,
+  type FixedApertureMomentumStep,
+} from "./fixed-aperture-momentum-advection.js";
