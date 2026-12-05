@@ -281,3 +281,65 @@ test("open donor transport rejects invalid state, unstable steps and non-solenoi
   velocity.z[1] = 0;
   assert.throws(() => createFixedApertureThermalAdvection(grid, velocity, 280), /near-solenoidal/);
 });
+
+test("smooth prescribed exchange gives first-order spatial scalar flux convergence", (t) => {
+  const errors = [];
+  const grossFlow = 0.01 / 4;
+  for (const n of [8, 16, 32, 64]) {
+    const h = 1 / n;
+    const grid = fixture("x", 1, [1, 0.01, 1], h);
+    assert.deepEqual(grid.shape, [n, 1, n]);
+    const mac = createFixedApertureMacOperators(grid);
+    const velocity = mac.zeroFaceField();
+    // Exact face averages of the smooth divergence-free streamfunction x*z*(1-z).
+    for (let k = 0; k < n; k++) {
+      const z = (k + 0.5) * h;
+      for (let i = 0; i <= n; i++) {
+        velocity.x[grid.faceIndex("x", i, 0, k)] = i * h * (1 - 2 * z);
+      }
+    }
+    for (let k = 0; k <= n; k++) {
+      const z = k * h;
+      for (let i = 0; i < n; i++) {
+        velocity.z[grid.faceIndex("z", i, 0, k)] = -z * (1 - z);
+      }
+    }
+    const initial = new Float64Array(grid.cellCount);
+    for (let k = 0; k < n; k++) {
+      for (let i = 0; i < n; i++) {
+        const x = (i + 0.5) * h;
+        initial[grid.cellIndex(i, 0, k)] = 280 + 40 * ((1 - x) ** 2 + h ** 2 / 12);
+      }
+    }
+    const op = createFixedApertureThermalAdvection(grid, velocity, 280);
+    near(op.maxDivergencePerS, 0, 1e-12);
+    near(op.volumeFlow.inflowM3S, grossFlow, 1e-14);
+    near(op.volumeFlow.outflowM3S, grossFlow, 1e-14);
+    near(op.volumeFlow.netOutwardM3S, 0, 1e-14);
+    // Compare the implemented flux divergence directly, not a time-discretization error.
+    const flux = op.energyFluxWm2(initial);
+    const dt = h / 4;
+    const result = op.step(initial, dt);
+    let sum = 0;
+    for (let k = 0; k < n; k++) {
+      const z = (k + 0.5) * h;
+      for (let i = 0; i < n; i++) {
+        const x = (i + 0.5) * h;
+        const cell = grid.cellIndex(i, 0, k);
+        const left = flux.x[grid.faceIndex("x", i, 0, k)];
+        const right = flux.x[grid.faceIndex("x", i + 1, 0, k)];
+        const bottom = flux.z[grid.faceIndex("z", i, 0, k)];
+        const top = flux.z[grid.faceIndex("z", i, 0, k + 1)];
+        const derivative = -(right - left + top - bottom) / (capacity * h);
+        const exact = 80 * (x - x ** 2 - h ** 2 / 12) * (1 - 2 * z);
+        sum += (derivative - exact) ** 2;
+        near((result.temperatureK[cell] - initial[cell]) / dt, derivative, 1e-9);
+      }
+    }
+    errors.push(Math.sqrt(sum / grid.cellCount));
+    checkEnergy(grid, initial, result);
+  }
+  const ratios = errors.slice(1).map((error, i) => errors[i] / error);
+  for (const ratio of ratios) assert.ok(ratio >= 1.8 && ratio <= 2.2);
+  t.diagnostic(JSON.stringify({ kind: "open-scalar-spatial", errors, ratios }));
+});
