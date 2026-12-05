@@ -113,3 +113,9 @@ export {
   type LimitedThermalStep,
   type SealedLimitedThermalAdvection,
 } from "./sealed-limited-thermal-advection.js";
+
+export {
+  createFixedApertureMacOperators,
+  type ApertureVolumeFlow,
+  type FixedApertureMacOperators,
+} from "./fixed-aperture-mac-operators.js";
