@@ -294,8 +294,12 @@ test("pressure projection rejects invalid data, work exhaustion and returns inde
   const predictor = createFixedApertureMacOperators(g).zeroFaceField();
   predictor.x.set([0, 2, 1]);
   const before = predictor.x.slice();
-  assert.throws(() => projectFixedApertureVelocity(g, predictor, dt, density, { maxIterations: 1 }));
-  assert.throws(() => projectFixedApertureVelocity(g, predictor, dt, density, { maxFaceVisits: 1 }));
+  assert.throws(() =>
+    projectFixedApertureVelocity(g, predictor, dt, density, { maxIterations: 1 }),
+  );
+  assert.throws(() =>
+    projectFixedApertureVelocity(g, predictor, dt, density, { maxFaceVisits: 1 }),
+  );
   for (const options of [
     { maxIterations: MAX_PRESSURE_ITERATIONS + 1 },
     { maxFaceVisits: MAX_PRESSURE_FACE_VISITS + 1 },

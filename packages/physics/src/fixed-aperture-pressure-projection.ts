@@ -254,7 +254,10 @@ export function projectFixedApertureVelocity(
   const energyIdentityErrorJ = finite(
     finalKineticEnergyJ - initialKineticEnergyJ - residualWorkJ + correctionKineticEnergyJ,
   );
-  if (finalKineticEnergyJ - initialKineticEnergyJ > PRESSURE_RELATIVE_TOLERANCE * initialKineticEnergyJ) {
+  if (
+    finalKineticEnergyJ - initialKineticEnergyJ >
+    PRESSURE_RELATIVE_TOLERANCE * initialKineticEnergyJ
+  ) {
     throw new RangeError("Open pressure projection increased discrete kinetic energy.");
   }
   if (
