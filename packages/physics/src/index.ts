@@ -155,3 +155,8 @@ export {
   type FixedApertureViscosityDiagnostics,
   type FixedApertureViscosityStep,
 } from "./fixed-aperture-viscosity.js";
+
+export {
+  createFixedApertureBuoyancy,
+  type FixedApertureBuoyancy,
+} from "./fixed-aperture-buoyancy.js";
