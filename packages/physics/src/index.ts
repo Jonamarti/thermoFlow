@@ -133,3 +133,11 @@ export {
   type FixedApertureAdvectionStep,
   type FixedApertureThermalAdvection,
 } from "./fixed-aperture-thermal-advection.js";
+
+export {
+  createFixedApertureDualCarrier,
+  type ClippedDualCell,
+  type ClippedDualInterface,
+  type DualInterfaceKind,
+  type FixedApertureDualCarrier,
+} from "./fixed-aperture-dual-carrier.js";
