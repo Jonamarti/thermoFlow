@@ -7,3 +7,9 @@ export {
   type SealedMacGrid,
   type Vector3,
 } from "./sealed-mac-grid.js";
+export {
+  createFixedApertureMacGrid,
+  type FixedAperture,
+  type FixedApertureFace,
+  type FixedApertureMacGrid,
+} from "./fixed-aperture-mac-grid.js";
