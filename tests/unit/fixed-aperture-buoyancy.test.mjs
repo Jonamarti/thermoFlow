@@ -166,10 +166,7 @@ test("two-cell buoyancy and mixed pressure generate exact bidirectional exchange
         const change = dt * (Math.abs(w) / 2) * (300 - temp);
         near(result.temperatureK[0], temp + (w > 0 ? change : 0));
         near(result.temperatureK[1], temp + (w < 0 ? change : 0));
-        near(
-          result.diagnostics.boundaryThermalEnergyJ,
-          rho * DRY_AIR_CV_J_KG_K * change,
-        );
+        near(result.diagnostics.boundaryThermalEnergyJ, rho * DRY_AIR_CV_J_KG_K * change);
         assert.ok(Math.abs(result.diagnostics.relativeEnergyError) <= 1e-12);
         checkWalls(grid, projected.velocity);
         reports.push({
