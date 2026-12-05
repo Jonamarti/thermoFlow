@@ -880,10 +880,7 @@ export function runFastTemporalVelocitySensitivity(
   const finest = paired.at(-1)!;
   const next = paired.at(-2)!;
   // Common lower-resolution supports plus the native finest grid.
-  const supports = [
-    ...paired.slice(0, -1).map((pair) => pair.coarse.grid),
-    finest.coarse.grid,
-  ];
+  const supports = [...paired.slice(0, -1).map((pair) => pair.coarse.grid), finest.coarse.grid];
   const temporalChanges = paired.flatMap(({ coarse, fine }) =>
     supports
       .filter((target) => target.shape[0] <= coarse.grid.shape[0])

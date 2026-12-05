@@ -76,7 +76,9 @@ await writeFile(
   stem + "-temporal.csv",
   temporalColumns.join(",") +
     "\n" +
-    result.temporalChanges.map((row) => temporalColumns.map((key) => row[key]).join(",")).join("\n") +
+    result.temporalChanges
+      .map((row) => temporalColumns.map((key) => row[key]).join(","))
+      .join("\n") +
     "\n",
 );
 console.log(
