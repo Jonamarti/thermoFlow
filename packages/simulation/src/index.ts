@@ -90,3 +90,14 @@ export {
 } from "./velocity-dissipation-diagnostics.js";
 
 export { runManufacturedWallViscosity } from "./manufactured-wall-viscosity.js";
+
+export {
+  createFixedApertureConvectionStepper,
+  type FixedApertureConvectionOptions,
+  type FixedApertureStepLimits,
+  type FixedApertureStepBalance,
+  type FixedApertureConvectionStepDiagnostics,
+  type FixedApertureConvectionState,
+  type FixedApertureConvectionAttempt,
+  type FixedApertureConvectionStepper,
+} from "./fixed-aperture-convection-step.js";
