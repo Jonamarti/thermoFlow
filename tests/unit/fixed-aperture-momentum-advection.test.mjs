@@ -94,7 +94,15 @@ test("two-cell open momentum update has independent signed momentum and kinetic 
         const b = -sign;
         const c = 3;
         const f = Math.abs(signedFlow);
-        const { field, inlet, outlet, vertical } = transported(grid, low, high, signedFlow, a, b, c);
+        const { field, inlet, outlet, vertical } = transported(
+          grid,
+          low,
+          high,
+          signedFlow,
+          a,
+          b,
+          c,
+        );
         const initial = Object.fromEntries(axes.map((name) => [name, field[name].slice()]));
         const result = op.step(field, 1);
         const d = result.diagnostics;
@@ -130,7 +138,10 @@ test("two-cell open momentum update has independent signed momentum and kinetic 
         const rate = rho * f * ((b * (a - 2 * b)) / 2 - c * c);
         near(d.semidiscreteKineticEnergyRateW, rate);
         near(d.directKineticEnergyRateW, rate);
-        near(d.eulerCorrectionEnergyJ, (rho * (0.5 * (expectedOutlet - b) ** 2 + (f * c) ** 2)) / 2);
+        near(
+          d.eulerCorrectionEnergyJ,
+          (rho * (0.5 * (expectedOutlet - b) ** 2 + (f * c) ** 2)) / 2,
+        );
         near(d.energyIdentityErrorJ, 0);
         near(d.kineticRateIdentityErrorW, 0);
         assert.deepEqual(field, initial);
@@ -235,7 +246,7 @@ test("smooth prescribed carrier gives first-order spatial transport of a tangent
   t.diagnostic(JSON.stringify({ kind: "open-momentum-spatial", errors, ratios }));
 });
 
-test("projected partial aperture supports mixed sides, frozen ownership and component bounds", () => {
+test("balanced partial aperture supports mixed sides, frozen ownership and component bounds", () => {
   for (const axis of ["x", "y"]) {
     for (const sign of [-1, 1]) {
       const grid = fixture(axis, sign, [2, 1.2, 1.5], 0.6, true);

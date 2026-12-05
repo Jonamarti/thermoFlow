@@ -158,10 +158,7 @@ export function createFixedApertureMomentumAdvection(
       maxDualDivergencePerS = Math.max(maxDualDivergencePerS, Math.abs(cell.divergencePerS));
       const error = Math.abs(cell.divergenceIdentityErrorPerS);
       maxDualDivergenceIdentityErrorPerS = Math.max(maxDualDivergenceIdentityErrorPerS, error);
-      if (
-        error >
-        64 * Number.EPSILON * Math.max(maxPrimalFaceRate, maxPrimalDivergencePerS)
-      ) {
+      if (error > 64 * Number.EPSILON * Math.max(maxPrimalFaceRate, maxPrimalDivergencePerS)) {
         throw new RangeError("Clipped dual divergence identity failed.");
       }
     }
@@ -230,7 +227,7 @@ export function createFixedApertureMomentumAdvection(
             const transferRate = finite(-massRate * donor);
             add(momentumRate, transferRate);
             if (q < 0 && dtS > 0) {
-              updated = finite(updated + (dtS * (-q / cell.volumeM3)) * donor);
+              updated = finite(updated + dtS * (-q / cell.volumeM3) * donor);
             }
             if (face.kind === "internal") {
               // Reciprocal active interfaces contribute mixing only once.
@@ -306,8 +303,7 @@ export function createFixedApertureMomentumAdvection(
         Math.abs(energyIdentityErrorJ) >
           ENERGY_RELATIVE_TOLERANCE *
             Math.max(before.energy, after.energy, Math.abs(dtS * rate), eulerCorrection.value) ||
-        after.maximum - before.maximum >
-          (maxVolumeDefect + 64 * Number.EPSILON) * before.maximum
+        after.maximum - before.maximum > (maxVolumeDefect + 64 * Number.EPSILON) * before.maximum
       ) {
         throw new RangeError("Open momentum energy identity or component bound failed.");
       }
