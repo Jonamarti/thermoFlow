@@ -34,7 +34,10 @@ const RHO = DRY_AIR_DENSITY_KG_M3;
 const AXES = ["x", "y", "z"] as const;
 const RELATIVE_TOLERANCE = 1e-10;
 
-export type FixedApertureClockOptions = Omit<FixedApertureConvectionOptions, "exteriorTemperatureK">;
+export type FixedApertureClockOptions = Omit<
+  FixedApertureConvectionOptions,
+  "exteriorTemperatureK"
+>;
 export type FixedApertureClockLimits = Pick<
   ConvectionWorkLimits,
   "maxAttempts" | "maxAttemptFaceUpdates" | "maxPressureIterations" | "maxPressureFaceVisits"
@@ -143,11 +146,15 @@ function addLedger(old: Ledger, d: FixedApertureConvectionStepDiagnostics): Ledg
     viscosityEnergyChangeJ: b.viscosityEnergyChangeJ,
     buoyancyWorkJ: b.buoyancyWorkJ,
     projectionEnergyChangeJ: b.projectionEnergyChangeJ,
-    absoluteMechanicalExchangeJ: Math.abs(b.momentumEnergyChangeJ) + Math.abs(b.viscosityEnergyChangeJ) +
-      Math.abs(b.buoyancyWorkJ) + Math.abs(b.projectionEnergyChangeJ),
+    absoluteMechanicalExchangeJ:
+      Math.abs(b.momentumEnergyChangeJ) +
+      Math.abs(b.viscosityEnergyChangeJ) +
+      Math.abs(b.buoyancyWorkJ) +
+      Math.abs(b.projectionEnergyChangeJ),
     apertureThermalEnergyJ: b.apertureThermalEnergyJ,
     wallThermalEnergyJ: b.wallThermalEnergyJ,
-    absoluteThermalExchangeJ: Math.abs(b.apertureThermalEnergyJ) +
+    absoluteThermalExchangeJ:
+      Math.abs(b.apertureThermalEnergyJ) +
       THERMAL_SURFACES.reduce((s, key) => s + Math.abs(d.wallSurfaceEnergyJ[key]), 0),
     grossInflowM3: b.grossInflowM3,
     grossOutflowM3: b.grossOutflowM3,
@@ -168,24 +175,59 @@ function addLedger(old: Ledger, d: FixedApertureConvectionStepDiagnostics): Ledg
   return { values: Object.freeze(values), corrections: Object.freeze(corrections) };
 }
 
-function balance(initial: ClockState, state: ClockState, ledger: Ledger): FixedApertureClockBalance {
+function balance(
+  initial: ClockState,
+  state: ClockState,
+  ledger: Ledger,
+): FixedApertureClockBalance {
   const v = ledger.values;
-  const mechanicalErrorJ = finite(state.kineticEnergyJ - initial.kineticEnergyJ -
-    v.momentumEnergyChangeJ - v.viscosityEnergyChangeJ - v.buoyancyWorkJ - v.projectionEnergyChangeJ);
-  const mechanicalScale = Math.max(initial.kineticEnergyJ, state.kineticEnergyJ, v.absoluteMechanicalExchangeJ);
-  const thermalErrorJ = finite(state.thermal.internalEnergyJ - initial.thermal.internalEnergyJ -
-    v.apertureThermalEnergyJ - v.wallThermalEnergyJ);
-  const thermalRelativeError = finite(thermalErrorJ / Math.max(initial.thermal.internalEnergyJ,
-    state.thermal.internalEnergyJ, v.absoluteThermalExchangeJ));
+  const mechanicalErrorJ = finite(
+    state.kineticEnergyJ -
+      initial.kineticEnergyJ -
+      v.momentumEnergyChangeJ -
+      v.viscosityEnergyChangeJ -
+      v.buoyancyWorkJ -
+      v.projectionEnergyChangeJ,
+  );
+  const mechanicalScale = Math.max(
+    initial.kineticEnergyJ,
+    state.kineticEnergyJ,
+    v.absoluteMechanicalExchangeJ,
+  );
+  const thermalErrorJ = finite(
+    state.thermal.internalEnergyJ -
+      initial.thermal.internalEnergyJ -
+      v.apertureThermalEnergyJ -
+      v.wallThermalEnergyJ,
+  );
+  const thermalRelativeError = finite(
+    thermalErrorJ /
+      Math.max(
+        initial.thermal.internalEnergyJ,
+        state.thermal.internalEnergyJ,
+        v.absoluteThermalExchangeJ,
+      ),
+  );
   const surfaceEnergyJ = Object.freeze({
-    xMin: v.xMin, xMax: v.xMax, yMin: v.yMin, yMax: v.yMax, floor: v.floor, ceiling: v.ceiling,
+    xMin: v.xMin,
+    xMax: v.xMax,
+    yMin: v.yMin,
+    yMax: v.yMax,
+    floor: v.floor,
+    ceiling: v.ceiling,
   });
-  const wallError = finite(v.wallThermalEnergyJ - THERMAL_SURFACES.reduce((s, key) => s + surfaceEnergyJ[key], 0));
+  const wallError = finite(
+    v.wallThermalEnergyJ - THERMAL_SURFACES.reduce((s, key) => s + surfaceEnergyJ[key], 0),
+  );
   const volumeBalanceErrorM3 = finite(v.netOutwardM3 - v.integratedDivergenceM3);
   const grossVolumeIdentityErrorM3 = finite(v.grossOutflowM3 - v.grossInflowM3 - v.netOutwardM3);
   const massIdentityErrorKg = finite(v.netOutwardKg - RHO * v.netOutwardM3);
-  const volumeTolerance = finite(v.volumeRoundoffToleranceM3 + 64 * Number.EPSILON *
-    (v.grossInflowM3 + v.grossOutflowM3 + Math.abs(v.integratedDivergenceM3)));
+  const volumeTolerance = finite(
+    v.volumeRoundoffToleranceM3 +
+      64 *
+        Number.EPSILON *
+        (v.grossInflowM3 + v.grossOutflowM3 + Math.abs(v.integratedDivergenceM3)),
+  );
   if (
     Math.abs(mechanicalErrorJ) > RELATIVE_TOLERANCE * mechanicalScale ||
     Math.abs(thermalRelativeError) > RELATIVE_TOLERANCE ||
@@ -274,21 +316,29 @@ export class FixedApertureConvectionSimulation {
     this.#durationS = scenario.time.durationS;
     this.#requestedMaxStepS = scenario.time.maxStepS;
     // The scenario is the only exterior temperature source for the open clock.
-    this.#stepper = createFixedApertureConvectionStepper(this.grid, {
-      conductivityWmK: options.conductivityWmK,
-      viscosityM2S: options.viscosityM2S,
-      thermalExpansionPerK: options.thermalExpansionPerK,
-      gravityMps2: options.gravityMps2,
-      exteriorTemperatureK: scenario.exteriorTemperatureK,
-    }, boundaries);
+    this.#stepper = createFixedApertureConvectionStepper(
+      this.grid,
+      {
+        conductivityWmK: options.conductivityWmK,
+        viscosityM2S: options.viscosityM2S,
+        thermalExpansionPerK: options.thermalExpansionPerK,
+        gravityMps2: options.gravityMps2,
+        exteriorTemperatureK: scenario.exteriorTemperatureK,
+      },
+      boundaries,
+    );
     const mac = createFixedApertureMacOperators(this.grid);
-    const temperature = initialTemperatureK ??
+    const temperature =
+      initialTemperatureK ??
       new Float64Array(this.grid.cellCount).fill(scenario.roomTemperatures[0]!.temperatureK);
     const velocity = initialVelocity ?? mac.zeroFaceField();
     this.#stepper.initialCapS(velocity);
     const config = this.#stepper.configuration;
-    const thermal = createFixedApertureWallDiffusion(this.grid, config.conductivityWmK,
-      this.#stepper.boundaries).diagnose(temperature);
+    const thermal = createFixedApertureWallDiffusion(
+      this.grid,
+      config.conductivityWmK,
+      this.#stepper.boundaries,
+    ).diagnose(temperature);
     createFixedApertureBuoyancy(this.grid, {
       referenceTemperatureK: config.exteriorTemperatureK,
       densityKgM3: RHO,
@@ -298,7 +348,9 @@ export class FixedApertureConvectionSimulation {
     let kineticEnergyJ = 0;
     for (const axis of AXES) {
       for (let i = 0; i < velocity[axis].length; i++) {
-        kineticEnergyJ = finite(kineticEnergyJ + 0.5 * RHO * mac.faceDualVolumeM3(axis, i) * velocity[axis][i]! ** 2);
+        kineticEnergyJ = finite(
+          kineticEnergyJ + 0.5 * RHO * mac.faceDualVolumeM3(axis, i) * velocity[axis][i]! ** 2,
+        );
       }
     }
     this.#initial = {
@@ -334,8 +386,15 @@ export class FixedApertureConvectionSimulation {
         if (nextTime <= elapsed || nextTime > targetS) {
           throw new RangeError("Unrepresentable aperture clock advance.");
         }
-        const attempt = this.#stepper.attempt(state.temperatureK, state.velocity, dt, budget.startAttempt());
-        const projection = attempt.accepted ? attempt.state.diagnostics.projection : attempt.projection;
+        const attempt = this.#stepper.attempt(
+          state.temperatureK,
+          state.velocity,
+          dt,
+          budget.startAttempt(),
+        );
+        const projection = attempt.accepted
+          ? attempt.state.diagnostics.projection
+          : attempt.projection;
         budget.finishAttempt(projection, attempt.accepted);
         if (!attempt.accepted) {
           dt = chooseStep(remaining, Math.min(dt / 2, attempt.capS));

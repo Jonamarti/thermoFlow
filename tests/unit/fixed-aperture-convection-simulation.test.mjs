@@ -38,7 +38,14 @@ function walls(floorFlux) {
   };
 }
 
-function fixture(axis, sign, lengths = [1, 1, 2], h = 1, partial = false, time = { durationS: 1, maxStepS: 0.125 }) {
+function fixture(
+  axis,
+  sign,
+  lengths = [1, 1, 2],
+  h = 1,
+  partial = false,
+  time = { durationS: 1, maxStepS: 0.125 },
+) {
   const [widthM, depthM, heightM] = lengths;
   const normal = axis === "x" ? 0 : 1;
   const tangent = 1 - normal;
@@ -85,17 +92,22 @@ function checkBalance(s) {
   near(b.finalInternalEnergyJ, s.internalEnergyJ);
   near(b.finalKineticEnergyJ, s.kineticEnergyJ);
   assert.ok(Math.abs(b.thermalRelativeError) <= 1e-10);
-  assert.ok(Math.abs(b.mechanicalErrorJ) <= 1e-10 * Math.max(
-    b.initialKineticEnergyJ, b.finalKineticEnergyJ, b.absoluteMechanicalExchangeJ,
-  ));
+  assert.ok(
+    Math.abs(b.mechanicalErrorJ) <=
+      1e-10 *
+        Math.max(b.initialKineticEnergyJ, b.finalKineticEnergyJ, b.absoluteMechanicalExchangeJ),
+  );
   assert.ok(Math.abs(b.volumeBalanceErrorM3) <= b.volumeRoundoffToleranceM3);
   assert.ok(Math.abs(b.grossVolumeIdentityErrorM3) <= b.volumeRoundoffToleranceM3);
   assert.ok(Math.abs(b.massIdentityErrorKg) <= rho * b.volumeRoundoffToleranceM3);
   assert.ok(Math.abs(b.netOutwardM3) <= b.maxNetVolumeImbalanceM3 + b.volumeRoundoffToleranceM3);
   near(b.grossInflowKg, rho * b.grossInflowM3);
   near(b.grossOutflowKg, rho * b.grossOutflowM3);
-  near(b.finalInternalEnergyJ - b.initialInternalEnergyJ,
-    b.apertureThermalEnergyJ + b.wallThermalEnergyJ, 1e-7);
+  near(
+    b.finalInternalEnergyJ - b.initialInternalEnergyJ,
+    b.apertureThermalEnergyJ + b.wallThermalEnergyJ,
+    1e-7,
+  );
 }
 
 test("fixed aperture clock preserves rest, exact target and reset on all four walls", () => {
@@ -142,11 +154,19 @@ test("clock matches independently accumulated eight pure split steps and owns al
   const boundary = walls(rhoCv * 0.4);
   const initialT = new Float64Array([305, 305]);
   const sim = new FixedApertureConvectionSimulation(
-    building, scenario, options, initialT, undefined, {}, boundary,
+    building,
+    scenario,
+    options,
+    initialT,
+    undefined,
+    {},
+    boundary,
   );
   const initial = sim.snapshot();
   const stepper = createFixedApertureConvectionStepper(
-    sim.grid, { ...options, exteriorTemperatureK: 300 }, boundary,
+    sim.grid,
+    { ...options, exteriorTemperatureK: 300 },
+    boundary,
   );
   let velocity = createFixedApertureMacOperators(sim.grid).zeroFaceField();
   let field = initialT.slice();
@@ -197,8 +217,10 @@ test("clock matches independently accumulated eight pure split steps and owns al
 });
 
 test("post-projection cap retries advance the whole interval and count rejected work", () => {
-  const { building, scenario } = fixture("x", 1, [1, 1, 2], 1, false,
-    { durationS: 4, maxStepS: 4 });
+  const { building, scenario } = fixture("x", 1, [1, 1, 2], 1, false, {
+    durationS: 4,
+    maxStepS: 4,
+  });
   scenario.roomTemperatures[0].temperatureK = 305;
   const sim = new FixedApertureConvectionSimulation(building, scenario, insulated);
   sim.advanceTo(4);
@@ -217,7 +239,12 @@ test("failed retry and later substep budget exhaustion rollback fields, ledgers 
   const long = fixture("x", 1, [1, 1, 2], 1, false, { durationS: 4, maxStepS: 4 });
   long.scenario.roomTemperatures[0].temperatureK = 305;
   const retry = new FixedApertureConvectionSimulation(
-    long.building, long.scenario, insulated, undefined, undefined, { maxAttempts: 1 },
+    long.building,
+    long.scenario,
+    insulated,
+    undefined,
+    undefined,
+    { maxAttempts: 1 },
   );
   const before = retry.snapshot();
   assert.throws(() => retry.advanceTo(4), /work budget/);
@@ -225,7 +252,12 @@ test("failed retry and later substep budget exhaustion rollback fields, ledgers 
   const { building, scenario } = fixture("x", 1);
   scenario.roomTemperatures[0].temperatureK = 305;
   const sim = new FixedApertureConvectionSimulation(
-    building, scenario, options, undefined, undefined, { maxAttempts: 1 },
+    building,
+    scenario,
+    options,
+    undefined,
+    undefined,
+    { maxAttempts: 1 },
   );
   sim.advanceTo(0.125);
   const checkpoint = sim.snapshot();
@@ -240,8 +272,10 @@ test("failed retry and later substep budget exhaustion rollback fields, ledgers 
 test("partial aperture clock conserves heat and volume over multiple advance calls", (t) => {
   const reports = [];
   for (const contrast of [-5, 5]) {
-    const { building, scenario } = fixture("x", 1, [2, 1.2, 1.5], 0.6, true,
-      { durationS: 1, maxStepS: 0.03125 });
+    const { building, scenario } = fixture("x", 1, [2, 1.2, 1.5], 0.6, true, {
+      durationS: 1,
+      maxStepS: 0.03125,
+    });
     scenario.roomTemperatures[0].temperatureK = 300 + contrast;
     const sim = new FixedApertureConvectionSimulation(building, scenario, options);
     for (const target of [0.25, 0.5, 0.75, 1]) {
@@ -256,9 +290,13 @@ test("partial aperture clock conserves heat and volume over multiple advance cal
     assert.ok(s.balance.grossInflowM3 > 0);
     assert.ok(contrast * s.balance.apertureThermalEnergyJ < 0);
     reports.push({
-      contrast, accepted: s.work.accepted, volumeM3: s.balance.grossInflowM3,
-      heatJ: s.balance.apertureThermalEnergyJ, meanK: s.meanTemperatureK,
-      relativeError: s.balance.thermalRelativeError, netM3: s.balance.netOutwardM3,
+      contrast,
+      accepted: s.work.accepted,
+      volumeM3: s.balance.grossInflowM3,
+      heatJ: s.balance.apertureThermalEnergyJ,
+      meanK: s.meanTemperatureK,
+      relativeError: s.balance.thermalRelativeError,
+      netM3: s.balance.netOutwardM3,
     });
   }
   t.diagnostic(JSON.stringify({ kind: "open-clock-partial", reports }));
@@ -268,13 +306,24 @@ test("pressure work, invalid targets, thermal failures and invalid initial field
   const { building, scenario } = fixture("x", 1);
   scenario.roomTemperatures[0].temperatureK = 305;
   const limited = new FixedApertureConvectionSimulation(
-    building, scenario, options, undefined, undefined, { maxPressureFaceVisits: 1 },
+    building,
+    scenario,
+    options,
+    undefined,
+    undefined,
+    { maxPressureFaceVisits: 1 },
   );
   const before = limited.snapshot();
   assert.throws(() => limited.advanceTo(0.125));
   assert.deepEqual(limited.snapshot(), before);
   const cooling = new FixedApertureConvectionSimulation(
-    building, scenario, insulated, undefined, undefined, {}, walls(-rhoCv * 4000),
+    building,
+    scenario,
+    insulated,
+    undefined,
+    undefined,
+    {},
+    walls(-rhoCv * 4000),
   );
   const coldBefore = cooling.snapshot();
   assert.throws(() => cooling.advanceTo(0.125), /temperature/);
@@ -284,16 +333,28 @@ test("pressure work, invalid targets, thermal failures and invalid initial field
   assert.equal(sim.snapshot().elapsedS, 0);
   const invalid = createFixedApertureMacOperators(sim.grid).zeroFaceField();
   invalid.x[1] = 1;
-  assert.throws(() => new FixedApertureConvectionSimulation(
-    building, scenario, options, undefined, invalid,
-  ), /near-solenoidal/);
-  assert.throws(() => new FixedApertureConvectionSimulation(
-    building, scenario, options, new Float64Array([305, 311]),
-  ), /Boussinesq/);
+  assert.throws(
+    () => new FixedApertureConvectionSimulation(building, scenario, options, undefined, invalid),
+    /near-solenoidal/,
+  );
+  assert.throws(
+    () =>
+      new FixedApertureConvectionSimulation(
+        building,
+        scenario,
+        options,
+        new Float64Array([305, 311]),
+      ),
+    /Boussinesq/,
+  );
   for (const maxAttempts of [0, 1001, NaN]) {
-    assert.throws(() => new FixedApertureConvectionSimulation(
-      building, scenario, options, undefined, undefined, { maxAttempts },
-    ), /work limit/);
+    assert.throws(
+      () =>
+        new FixedApertureConvectionSimulation(building, scenario, options, undefined, undefined, {
+          maxAttempts,
+        }),
+      /work limit/,
+    );
   }
   sim.advanceTo(0.125);
   const checkpoint = sim.snapshot();
