@@ -194,7 +194,13 @@ export class AdvanceBudget {
     };
   }
 
-  finishAttempt(projection: ConvectionProjectionDiagnostics, accepted: boolean): void {
+  finishAttempt(
+    projection: Pick<
+      ConvectionProjectionDiagnostics,
+      "iterations" | "matrixFaceVisits" | "transformTerms" | "fftWorkUnits"
+    >,
+    accepted: boolean,
+  ): void {
     const before = this.#work.pressureTransformTerms;
     const terms = projection.transformTerms;
     if ((before === undefined) !== (terms === undefined)) {
