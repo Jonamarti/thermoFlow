@@ -131,10 +131,16 @@ test("paired fixed-aperture refinement smoke measures common clocks, budgets and
   assert.equal(result.cases.length, 4);
   assert.equal(result.comparisons.length, 5);
   assert.equal(result.temporalToSpatialRatios.length, 1);
-  assert.deepEqual(result.spatialRatios.map((x) => x.rows), [[], []]);
+  assert.deepEqual(
+    result.spatialRatios.map((x) => x.rows),
+    [[], []],
+  );
   for (const c of result.cases) {
     assert.equal(c.apertureAreaM2, 0.5);
-    assert.deepEqual(c.rows.map((r) => r.elapsedS), [0, 1 / 64, 1 / 32]);
+    assert.deepEqual(
+      c.rows.map((r) => r.elapsedS),
+      [0, 1 / 64, 1 / 32],
+    );
     assert.equal(c.rows[0].meanTemperatureK, 305);
     assert.equal(c.rows[0].kineticEnergyJ, 0);
     assert.equal(c.rows[0].inflowM3S, 0);
@@ -146,7 +152,9 @@ test("paired fixed-aperture refinement smoke measures common clocks, budgets and
     assert.ok(final.balance.apertureThermalEnergyJ < 0);
     assert.ok(final.meanTemperatureK < 305);
     assert.ok(Math.abs(final.balance.thermalRelativeError) <= 1e-10);
-    assert.ok(Math.abs(final.balance.volumeBalanceErrorM3) <= final.balance.volumeRoundoffToleranceM3);
+    assert.ok(
+      Math.abs(final.balance.volumeBalanceErrorM3) <= final.balance.volumeRoundoffToleranceM3,
+    );
     const profileIn = final.heightProfile.reduce((sum, row) => sum + row.inflowM3S, 0);
     const profileOut = final.heightProfile.reduce((sum, row) => sum + row.outflowM3S, 0);
     assert.ok(Math.abs(profileIn - final.inflowM3S) <= 1e-12);

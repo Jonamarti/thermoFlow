@@ -238,9 +238,9 @@ function observe(grid: Grid, s: FixedApertureConvectionSnapshot) {
     inflowM3S,
     outflowM3S,
     netOutwardM3S,
-    heightProfile: Object.freeze(heightProfile.filter((row) =>
-      row.zLowM >= 0.5 && row.zHighM <= 1.5,
-    )),
+    heightProfile: Object.freeze(
+      heightProfile.filter((row) => row.zLowM >= 0.5 && row.zHighM <= 1.5),
+    ),
     balance: s.balance,
     work: s.work,
   });
@@ -277,7 +277,10 @@ function runCase(h: number, dt: number, durationS: number, observationStepS: num
     maxDivergencePerS = Math.max(maxDivergencePerS, d.projection.finalMaxDivergencePerS);
     maxDualDivergencePerS = Math.max(maxDualDivergencePerS, d.finalMaxDualDivergencePerS);
     maxTrueResidualPerS = Math.max(maxTrueResidualPerS, d.projection.maxTrueResidualPerS);
-    maxThermalRelativeError = Math.max(maxThermalRelativeError, Math.abs(s.balance.thermalRelativeError));
+    maxThermalRelativeError = Math.max(
+      maxThermalRelativeError,
+      Math.abs(s.balance.thermalRelativeError),
+    );
     maxMechanicalErrorJ = Math.max(maxMechanicalErrorJ, Math.abs(s.balance.mechanicalErrorJ));
     if (step % stride === 0) observations.push(s);
   }
@@ -338,7 +341,9 @@ export function runFixedApertureRefinement(mode: "smoke" | "full" = "full") {
   const meshes = mode === "full" ? [0.5, 0.25, 0.125] : [0.5, 0.25];
   const durationS = mode === "full" ? 0.5 : 1 / 32;
   const observationStepS = mode === "full" ? 0.125 : 1 / 64;
-  const cases = meshes.flatMap((h) => STEPS.map((dt) => runCase(h, dt, durationS, observationStepS)));
+  const cases = meshes.flatMap((h) =>
+    STEPS.map((dt) => runCase(h, dt, durationS, observationStepS)),
+  );
   const find = (h: number, dt: number) => {
     const result = cases.find((c) => c.summary.h === h && c.summary.dt === dt);
     if (!result) throw new Error("Missing refinement case.");
@@ -348,10 +353,12 @@ export function runFixedApertureRefinement(mode: "smoke" | "full" = "full") {
   const spatial = STEPS.map((dt) =>
     meshes.slice(1).map((h, i) => compare("space", support, find(meshes[i]!, dt), find(h, dt))),
   );
-  const temporal = meshes.map((h) => compare("time", support, find(h, STEPS[0]), find(h, STEPS[1])));
-  const nativeTemporal = meshes.slice(1).map((h) =>
-    compare("time", find(h, STEPS[0]).grid, find(h, STEPS[0]), find(h, STEPS[1])),
+  const temporal = meshes.map((h) =>
+    compare("time", support, find(h, STEPS[0]), find(h, STEPS[1])),
   );
+  const nativeTemporal = meshes
+    .slice(1)
+    .map((h) => compare("time", find(h, STEPS[0]).grid, find(h, STEPS[0]), find(h, STEPS[1])));
   const middleSpatial =
     mode === "full"
       ? STEPS.map((dt) => compare("space", find(0.25, dt).grid, find(0.25, dt), find(0.125, dt)))
@@ -376,7 +383,10 @@ export function runFixedApertureRefinement(mode: "smoke" | "full" = "full") {
       const b = temporal[index + 1]!.rows[i]!;
       return {
         elapsedS: row.elapsedS,
-        temperatureRatio: ratio(Math.max(a.temperatureRmsK, b.temperatureRmsK), row.temperatureRmsK),
+        temperatureRatio: ratio(
+          Math.max(a.temperatureRmsK, b.temperatureRmsK),
+          row.temperatureRmsK,
+        ),
         velocityRatio: ratio(Math.max(a.velocityRmsMps, b.velocityRmsMps), row.velocityRmsMps),
       };
     }),
