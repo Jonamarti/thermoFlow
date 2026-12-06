@@ -132,15 +132,11 @@ test("two-cell opposite openings recover analytic SPD pressure and weighted thro
 });
 
 test("same-wall touching windows retain distinct signed flows and bidirectional exchange", () => {
-  const { building, scenario } = fixture(
-    [1, 1, 2],
-    1,
-    [
-      ["c-upper", "x:1000:0:1000", 0, 1, 1, 1],
-      ["a-left", "x:0:0:1000", 0, 1, 0, 2],
-      ["b-lower", "x:1000:0:1000", 0, 1, 0, 1],
-    ],
-  );
+  const { building, scenario } = fixture([1, 1, 2], 1, [
+    ["c-upper", "x:1000:0:1000", 0, 1, 1, 1],
+    ["a-left", "x:0:0:1000", 0, 1, 0, 2],
+    ["b-lower", "x:1000:0:1000", 0, 1, 0, 1],
+  ]);
   const g = createFixedMultiApertureMacGrid(building, scenario);
   const op = createFixedMultiApertureMacOperators(g);
   for (const sign of [-1, 1]) {
@@ -164,16 +160,12 @@ test("same-wall touching windows retain distinct signed flows and bidirectional 
 });
 
 test("four-wall anisotropic mixed matrix agrees with independent cell stencil and manufactured solve", () => {
-  const { building, scenario } = fixture(
-    [2, 1.2, 1.5],
-    0.6,
-    [
-      ["a", "x:0:0:1200", 0, 0.6, 0.5, 1],
-      ["b", "x:2000:0:1200", 0, 0.6, 0.5, 1],
-      ["c", "y:0:0:2000", 0, 1, 0.5, 1],
-      ["d", "y:1200:0:2000", 0, 1, 0.5, 1],
-    ],
-  );
+  const { building, scenario } = fixture([2, 1.2, 1.5], 0.6, [
+    ["a", "x:0:0:1200", 0, 0.6, 0.5, 1],
+    ["b", "x:2000:0:1200", 0, 0.6, 0.5, 1],
+    ["c", "y:0:0:2000", 0, 1, 0.5, 1],
+    ["d", "y:1200:0:2000", 0, 1, 0.5, 1],
+  ]);
   const g = createFixedMultiApertureMacGrid(building, scenario);
   assert.deepEqual(g.shape, [4, 2, 3]);
   const op = createFixedMultiApertureMacOperators(g);
@@ -275,7 +267,10 @@ test("plural one-window path has exact singular numerical parity and retains val
     assert.deepEqual(initialVolumeFlowByOpening, [{ openingId: id, ...shared.initialVolumeFlow }]);
     assert.deepEqual(finalVolumeFlowByOpening, [{ openingId: id, ...shared.finalVolumeFlow }]);
     assert.throws(() => createFixedApertureMacOperators(g), /validated fixed-aperture/);
-    assert.throws(() => createFixedMultiApertureMacOperators(single), /validated fixed multi-aperture/);
+    assert.throws(
+      () => createFixedMultiApertureMacOperators(single),
+      /validated fixed multi-aperture/,
+    );
     predictor.x[0] = Number.NaN;
     assert.throws(() => op.boundaryVolumeFlowByOpening(predictor), /Nonfinite/);
   }

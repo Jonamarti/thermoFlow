@@ -48,7 +48,8 @@ export interface FixedAperturePressureProjection {
   readonly diagnostics: FixedApertureProjectionDiagnostics;
 }
 
-export interface FixedMultiApertureProjectionDiagnostics extends FixedApertureProjectionDiagnostics {
+export interface FixedMultiApertureProjectionDiagnostics
+  extends FixedApertureProjectionDiagnostics {
   readonly initialVolumeFlowByOpening: readonly OpeningVolumeFlow[];
   readonly finalVolumeFlowByOpening: readonly OpeningVolumeFlow[];
 }

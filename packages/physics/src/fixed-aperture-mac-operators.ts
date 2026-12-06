@@ -1,4 +1,8 @@
-import type { Axis, FixedApertureMacGrid, FixedMultiApertureMacGrid } from "../../mesh/src/index.js";
+import type {
+  Axis,
+  FixedApertureMacGrid,
+  FixedMultiApertureMacGrid,
+} from "../../mesh/src/index.js";
 import type { MacFaceField } from "./sealed-mac-operators.js";
 
 const AXES = ["x", "y", "z"] as const satisfies readonly Axis[];
@@ -60,7 +64,6 @@ function sumAdd(sum: number, correction: number, value: number): [number, number
 
 /** Common homogeneous reservoir operators for the two validated topologies. */
 function createMixedApertureMacOperators<Grid extends OpenMacGrid>(grid: Grid) {
-
   function zeroFaceField(): MacFaceField {
     return Object.freeze({
       x: new Float64Array(grid.faceCounts.x),
