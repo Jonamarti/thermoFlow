@@ -13,3 +13,8 @@ export {
   type FixedApertureFace,
   type FixedApertureMacGrid,
 } from "./fixed-aperture-mac-grid.js";
+
+export {
+  createFixedMultiApertureMacGrid,
+  type FixedMultiApertureMacGrid,
+} from "./fixed-multi-aperture-mac-grid.js";
