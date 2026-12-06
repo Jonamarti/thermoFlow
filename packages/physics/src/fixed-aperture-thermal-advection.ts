@@ -433,9 +433,7 @@ export function createFixedMultiApertureThermalAdvection(
   const volumeFlowByOpening = op.boundaryVolumeFlowByOpening(velocity);
   const base = createMixedApertureThermalAdvection(grid, op, velocity, exteriorTemperatureK);
 
-  function boundaryThermalPowersByOpening(
-    field: Float64Array,
-  ): readonly OpeningThermalPowers[] {
+  function boundaryThermalPowersByOpening(field: Float64Array): readonly OpeningThermalPowers[] {
     const totals = new Map(grid.apertures.map((a) => [a.openingId, newPowerAccumulator()]));
     const global = base.visitBoundaryPowers(field, (axis, index, outward, thermal, sensible) => {
       const owner = grid.apertureForFace(axis, index);

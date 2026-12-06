@@ -285,7 +285,10 @@ test("rest, zero step and near-solenoidal imbalance retain original bounds and r
   assert.throws(() => op.boundaryThermalPowersByOpening(new Float64Array([NaN])));
   assert.throws(() => createFixedMultiApertureThermalAdvection(g, velocity, 0));
   velocity.x[0] = 1;
-  assert.throws(() => createFixedMultiApertureThermalAdvection(g, velocity, 300), /near-solenoidal/);
+  assert.throws(
+    () => createFixedMultiApertureThermalAdvection(g, velocity, 300),
+    /near-solenoidal/,
+  );
   velocity.x.fill(0);
   velocity.y[0] = 1;
   assert.throws(() => createFixedMultiApertureThermalAdvection(g, velocity, 300), /solid boundary/);
