@@ -1,8 +1,16 @@
-import type { FixedApertureMacGrid } from "../../mesh/src/index.js";
+import type {
+  Axis,
+  FixedApertureMacGrid,
+  FixedMultiApertureMacGrid,
+} from "../../mesh/src/index.js";
 import { DRY_AIR_CV_J_KG_K, DRY_AIR_DENSITY_KG_M3 } from "./air-reference.js";
 import {
   type ApertureVolumeFlow,
   createFixedApertureMacOperators,
+  createFixedMultiApertureMacOperators,
+  type MixedApertureMacOperators,
+  type OpenMacGrid,
+  type OpeningVolumeFlow,
 } from "./fixed-aperture-mac-operators.js";
 import type { MacFaceField } from "./sealed-mac-operators.js";
 
@@ -46,8 +54,8 @@ export interface FixedApertureAdvectionStep {
   readonly diagnostics: FixedApertureAdvectionDiagnostics;
 }
 
-export interface FixedApertureThermalAdvection {
-  readonly grid: FixedApertureMacGrid;
+interface MixedApertureThermalAdvection<Grid extends OpenMacGrid> {
+  readonly grid: Grid;
   readonly exteriorTemperatureK: number;
   readonly volumeFlow: ApertureVolumeFlow;
   readonly maxOutgoingRatePerS: number;
@@ -59,6 +67,41 @@ export interface FixedApertureThermalAdvection {
   boundaryThermalPowers(temperatureK: Float64Array): ApertureThermalPowers;
   step(temperatureK: Float64Array, dtS: number): FixedApertureAdvectionStep;
 }
+
+export type FixedApertureThermalAdvection = MixedApertureThermalAdvection<FixedApertureMacGrid>;
+
+export interface OpeningThermalPowers extends ApertureThermalPowers {
+  readonly openingId: string;
+}
+
+export interface OpeningThermalEnergy extends OpeningThermalPowers {
+  /** Positive into the room, over the accepted step. */
+  readonly boundaryThermalEnergyJ: number;
+}
+
+export interface FixedMultiApertureAdvectionDiagnostics extends FixedApertureAdvectionDiagnostics {
+  readonly volumeFlowByOpening: readonly OpeningVolumeFlow[];
+  readonly thermalEnergyByOpening: readonly OpeningThermalEnergy[];
+}
+
+export interface FixedMultiApertureAdvectionStep extends FixedApertureAdvectionStep {
+  readonly diagnostics: FixedMultiApertureAdvectionDiagnostics;
+}
+
+export interface FixedMultiApertureThermalAdvection
+  extends MixedApertureThermalAdvection<FixedMultiApertureMacGrid> {
+  readonly volumeFlowByOpening: readonly OpeningVolumeFlow[];
+  boundaryThermalPowersByOpening(temperatureK: Float64Array): readonly OpeningThermalPowers[];
+  step(temperatureK: Float64Array, dtS: number): FixedMultiApertureAdvectionStep;
+}
+
+type BoundaryPowerVisitor = (
+  axis: Axis,
+  index: number,
+  outward: number,
+  thermal: number,
+  sensible: number,
+) => void;
 
 function finite(value: number): number {
   if (!Number.isFinite(value)) throw new RangeError("Nonfinite open thermal advection arithmetic.");
@@ -88,6 +131,84 @@ function sumAdd(sum: number, correction: number, value: number): [number, number
   return [updated, finite(updated - sum - term)];
 }
 
+function newPowerAccumulator() {
+  return {
+    grossInflowThermalPowerW: 0,
+    grossOutflowThermalPowerW: 0,
+    boundaryThermalPowerW: 0,
+    boundarySensiblePowerW: 0,
+    inCorrection: 0,
+    outCorrection: 0,
+    netCorrection: 0,
+    sensibleCorrection: 0,
+  };
+}
+
+type PowerAccumulator = ReturnType<typeof newPowerAccumulator>;
+
+function addBoundaryPower(
+  total: PowerAccumulator,
+  outward: number,
+  thermal: number,
+  sensible: number,
+): void {
+  [total.boundaryThermalPowerW, total.netCorrection] = sumAdd(
+    total.boundaryThermalPowerW,
+    total.netCorrection,
+    -thermal,
+  );
+  [total.boundarySensiblePowerW, total.sensibleCorrection] = sumAdd(
+    total.boundarySensiblePowerW,
+    total.sensibleCorrection,
+    -sensible,
+  );
+  if (outward < 0) {
+    [total.grossInflowThermalPowerW, total.inCorrection] = sumAdd(
+      total.grossInflowThermalPowerW,
+      total.inCorrection,
+      -thermal,
+    );
+  } else {
+    [total.grossOutflowThermalPowerW, total.outCorrection] = sumAdd(
+      total.grossOutflowThermalPowerW,
+      total.outCorrection,
+      thermal,
+    );
+  }
+}
+
+function finishPowers(
+  total: PowerAccumulator,
+  exteriorTemperatureK: number,
+  volumeFlow: ApertureVolumeFlow,
+): ApertureThermalPowers {
+  const {
+    grossInflowThermalPowerW,
+    grossOutflowThermalPowerW,
+    boundaryThermalPowerW,
+    boundarySensiblePowerW,
+  } = total;
+  const referencePower = finite(
+    VOLUMETRIC_HEAT_CAPACITY * exteriorTemperatureK * volumeFlow.netOutwardM3S,
+  );
+  const powerIdentityError = finite(
+    boundaryThermalPowerW - boundarySensiblePowerW + referencePower,
+  );
+  if (
+    Math.abs(powerIdentityError) >
+    ENERGY_RELATIVE_TOLERANCE *
+      Math.max(grossInflowThermalPowerW, grossOutflowThermalPowerW, Math.abs(referencePower))
+  ) {
+    throw new RangeError("Advection failed absolute/sensible power identity.");
+  }
+  return Object.freeze({
+    grossInflowThermalPowerW,
+    grossOutflowThermalPowerW,
+    boundaryThermalPowerW,
+    boundarySensiblePowerW,
+  });
+}
+
 function summarize(field: Float64Array, count: number, capacity: number) {
   if (!(field instanceof Float64Array) || field.length !== count) {
     throw new RangeError("Expected one Float64 temperature per cell.");
@@ -106,20 +227,19 @@ function summarize(field: Float64Array, count: number, capacity: number) {
   return { minimum, maximum, energy };
 }
 
-/** Frozen, near-solenoidal carrier; first-order conservative transport, not wall diffusion. */
-export function createFixedApertureThermalAdvection(
-  grid: FixedApertureMacGrid,
+/** Common donor update on a frozen, near-solenoidal carrier. */
+function createMixedApertureThermalAdvection<Grid extends OpenMacGrid>(
+  grid: Grid,
+  op: MixedApertureMacOperators<Grid>,
   velocity: MacFaceField,
   exteriorTemperatureK: number,
-): FixedApertureThermalAdvection {
-  positiveTemperature(exteriorTemperatureK);
-  const op = createFixedApertureMacOperators(grid);
+) {
   const maxDivergencePerS = maximumAbs(op.divergence(velocity));
   const volumeFlow = op.boundaryVolumeFlow(velocity);
   const rates = op.zeroFaceField();
-  const boundaryAxis = grid.aperture.axis;
-  // Capture actual boundary volume flux independently of the cell update rates.
-  const boundaryQ = new Float64Array(grid.faceCounts[boundaryAxis]);
+  // Capture actual boundary volume flux independently of cell update rates.
+  // Allocate only axes containing an aperture; no third vertical boundary array.
+  const boundaryQ: Partial<Record<Axis, Float64Array>> = {};
   const outgoing = new Float64Array(grid.cellCount);
   for (const [normal, axis] of AXES.entries()) {
     const distance = grid.spacingM[normal]!;
@@ -133,7 +253,12 @@ export function createFixedApertureThermalAdvection(
       if (face.boundary === "aperture") {
         const flow = finite(speed * face.areaM2);
         if (speed !== 0 && flow === 0) throw new RangeError("Unrepresentable aperture flux.");
-        boundaryQ[index] = flow;
+        let axisQ = boundaryQ[axis];
+        if (axisQ === undefined) {
+          axisQ = new Float64Array(grid.faceCounts[axis]);
+          boundaryQ[axis] = axisQ;
+        }
+        axisQ[index] = flow;
       }
       const donor = rate > 0 ? face.minusCell : face.plusCell;
       if (donor !== null) outgoing[donor] = finite(outgoing[donor]! + Math.abs(rate));
@@ -156,72 +281,30 @@ export function createFixedApertureThermalAdvection(
   const outflowKgS = finite(DRY_AIR_DENSITY_KG_M3 * volumeFlow.outflowM3S);
   const netOutwardKgS = finite(DRY_AIR_DENSITY_KG_M3 * volumeFlow.netOutwardM3S);
 
-  function powers(field: Float64Array): ApertureThermalPowers {
-    let grossInflowThermalPowerW = 0;
-    let grossOutflowThermalPowerW = 0;
-    let boundaryThermalPowerW = 0;
-    let boundarySensiblePowerW = 0;
-    let inCorrection = 0;
-    let outCorrection = 0;
-    let netCorrection = 0;
-    let sensibleCorrection = 0;
-    for (let i = 0; i < boundaryQ.length; i++) {
-      const flow = boundaryQ[i]!;
-      if (flow === 0) continue;
-      const face = grid.faceInfo(boundaryAxis, i);
-      const outward = finite(flow * grid.aperture.outwardSign);
-      const donor = outward > 0 ? (face.minusCell ?? face.plusCell) : null;
-      const temperature = donor === null ? exteriorTemperatureK : field[donor]!;
-      const thermal = finite(VOLUMETRIC_HEAT_CAPACITY * outward * temperature);
-      const sensible = finite(
-        VOLUMETRIC_HEAT_CAPACITY * outward * (temperature - exteriorTemperatureK),
-      );
-      [boundaryThermalPowerW, netCorrection] = sumAdd(
-        boundaryThermalPowerW,
-        netCorrection,
-        -thermal,
-      );
-      [boundarySensiblePowerW, sensibleCorrection] = sumAdd(
-        boundarySensiblePowerW,
-        sensibleCorrection,
-        -sensible,
-      );
-      if (outward < 0) {
-        [grossInflowThermalPowerW, inCorrection] = sumAdd(
-          grossInflowThermalPowerW,
-          inCorrection,
-          -thermal,
+  function powers(field: Float64Array, visit?: BoundaryPowerVisitor): ApertureThermalPowers {
+    const total = newPowerAccumulator();
+    for (const axis of AXES) {
+      const axisQ = boundaryQ[axis];
+      if (axisQ === undefined) continue;
+      for (let i = 0; i < axisQ.length; i++) {
+        const flow = axisQ[i]!;
+        if (flow === 0) continue;
+        const face = grid.faceInfo(axis, i);
+        const outward = finite(face.minusCell === null ? -flow : flow);
+        const donor = outward > 0 ? (face.minusCell ?? face.plusCell) : null;
+        const temperature = donor === null ? exteriorTemperatureK : field[donor]!;
+        const thermal = finite(VOLUMETRIC_HEAT_CAPACITY * outward * temperature);
+        const sensible = finite(
+          VOLUMETRIC_HEAT_CAPACITY * outward * (temperature - exteriorTemperatureK),
         );
-      } else {
-        [grossOutflowThermalPowerW, outCorrection] = sumAdd(
-          grossOutflowThermalPowerW,
-          outCorrection,
-          thermal,
-        );
+        addBoundaryPower(total, outward, thermal, sensible);
+        visit?.(axis, i, outward, thermal, sensible);
       }
     }
-    const referencePower = finite(
-      VOLUMETRIC_HEAT_CAPACITY * exteriorTemperatureK * volumeFlow.netOutwardM3S,
-    );
-    const powerIdentityError = finite(
-      boundaryThermalPowerW - boundarySensiblePowerW + referencePower,
-    );
-    if (
-      Math.abs(powerIdentityError) >
-      ENERGY_RELATIVE_TOLERANCE *
-        Math.max(grossInflowThermalPowerW, grossOutflowThermalPowerW, Math.abs(referencePower))
-    ) {
-      throw new RangeError("Advection failed absolute/sensible power identity.");
-    }
-    return Object.freeze({
-      grossInflowThermalPowerW,
-      grossOutflowThermalPowerW,
-      boundaryThermalPowerW,
-      boundarySensiblePowerW,
-    });
+    return finishPowers(total, exteriorTemperatureK, volumeFlow);
   }
 
-  return Object.freeze({
+  const advection: MixedApertureThermalAdvection<Grid> = Object.freeze({
     grid,
     exteriorTemperatureK,
     volumeFlow,
@@ -239,7 +322,7 @@ export function createFixedApertureThermalAdvection(
           const face = grid.faceInfo(axis, i);
           const donor = rate > 0 ? face.minusCell : face.plusCell;
           const temperature = donor === null ? exteriorTemperatureK : field[donor]!;
-          const q = face.boundary === "aperture" ? boundaryQ[i]! : rate * grid.cellVolumeM3;
+          const q = face.boundary === "aperture" ? boundaryQ[axis]![i]! : rate * grid.cellVolumeM3;
           const powerW = finite(VOLUMETRIC_HEAT_CAPACITY * q * temperature);
           flux[axis][i] = finite(powerW / face.areaM2);
         }
@@ -317,6 +400,96 @@ export function createFixedApertureThermalAdvection(
         maxTemperatureK: after.maximum,
       });
       return Object.freeze({ temperatureK: next, diagnostics });
+    },
+  });
+  return {
+    advection,
+    visitBoundaryPowers(field: Float64Array, visit: BoundaryPowerVisitor): ApertureThermalPowers {
+      summarize(field, grid.cellCount, capacity);
+      return powers(field, visit);
+    },
+  };
+}
+
+/** Frozen, near-solenoidal carrier; first-order conservative transport, not wall diffusion. */
+export function createFixedApertureThermalAdvection(
+  grid: FixedApertureMacGrid,
+  velocity: MacFaceField,
+  exteriorTemperatureK: number,
+): FixedApertureThermalAdvection {
+  positiveTemperature(exteriorTemperatureK);
+  const op = createFixedApertureMacOperators(grid);
+  return createMixedApertureThermalAdvection(grid, op, velocity, exteriorTemperatureK).advection;
+}
+
+/** One common exterior temperature, with distinct per-window energy and volume ledgers. */
+export function createFixedMultiApertureThermalAdvection(
+  grid: FixedMultiApertureMacGrid,
+  velocity: MacFaceField,
+  exteriorTemperatureK: number,
+): FixedMultiApertureThermalAdvection {
+  positiveTemperature(exteriorTemperatureK);
+  const op = createFixedMultiApertureMacOperators(grid);
+  const volumeFlowByOpening = op.boundaryVolumeFlowByOpening(velocity);
+  const base = createMixedApertureThermalAdvection(grid, op, velocity, exteriorTemperatureK);
+
+  function boundaryThermalPowersByOpening(field: Float64Array): readonly OpeningThermalPowers[] {
+    const totals = new Map(grid.apertures.map((a) => [a.openingId, newPowerAccumulator()]));
+    const global = base.visitBoundaryPowers(field, (axis, index, outward, thermal, sensible) => {
+      const owner = grid.apertureForFace(axis, index);
+      const total = owner === null ? undefined : totals.get(owner.openingId);
+      if (total === undefined) throw new Error("Missing aperture thermal owner.");
+      addBoundaryPower(total, outward, thermal, sensible);
+    });
+    const reports = volumeFlowByOpening.map((flow) =>
+      Object.freeze({
+        openingId: flow.openingId,
+        ...finishPowers(totals.get(flow.openingId)!, exteriorTemperatureK, flow),
+      }),
+    );
+    // Independently accumulated whole-boundary powers must match grouped sums.
+    for (const key of [
+      "grossInflowThermalPowerW",
+      "grossOutflowThermalPowerW",
+      "boundaryThermalPowerW",
+      "boundarySensiblePowerW",
+    ] as const) {
+      let sum = 0;
+      let correction = 0;
+      let scale = Math.max(global.grossInflowThermalPowerW, global.grossOutflowThermalPowerW);
+      for (const report of reports) {
+        [sum, correction] = sumAdd(sum, correction, report[key]);
+        scale = Math.max(scale, Math.abs(report[key]));
+      }
+      if (Math.abs(finite(sum - global[key])) > ENERGY_RELATIVE_TOLERANCE * scale) {
+        throw new RangeError("Advection failed per-opening thermal power balance.");
+      }
+    }
+    return Object.freeze(reports);
+  }
+
+  return Object.freeze({
+    ...base.advection,
+    volumeFlowByOpening,
+    boundaryThermalPowersByOpening,
+    step(field: Float64Array, dtS: number): FixedMultiApertureAdvectionStep {
+      const result = base.advection.step(field, dtS);
+      const thermalEnergyByOpening = Object.freeze(
+        boundaryThermalPowersByOpening(field).map((report) =>
+          Object.freeze({
+            ...report,
+            boundaryThermalEnergyJ: finite(result.diagnostics.dtS * report.boundaryThermalPowerW),
+          }),
+        ),
+      );
+      return Object.freeze({
+        ...result,
+        diagnostics: Object.freeze({
+          ...result.diagnostics,
+          volumeFlowByOpening,
+          thermalEnergyByOpening,
+        }),
+      });
     },
   });
 }

@@ -134,10 +134,16 @@ export {
 
 export {
   createFixedApertureThermalAdvection,
+  createFixedMultiApertureThermalAdvection,
   type ApertureThermalPowers,
   type FixedApertureAdvectionDiagnostics,
   type FixedApertureAdvectionStep,
   type FixedApertureThermalAdvection,
+  type FixedMultiApertureAdvectionDiagnostics,
+  type FixedMultiApertureAdvectionStep,
+  type FixedMultiApertureThermalAdvection,
+  type OpeningThermalEnergy,
+  type OpeningThermalPowers,
 } from "./fixed-aperture-thermal-advection.js";
 
 export {
