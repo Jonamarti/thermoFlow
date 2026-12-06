@@ -1,8 +1,11 @@
-import type { FixedApertureMacGrid } from "../../mesh/src/index.js";
+import type { FixedApertureMacGrid, FixedMultiApertureMacGrid } from "../../mesh/src/index.js";
 import {
   type ApertureVolumeFlow,
   createFixedApertureMacOperators,
-  type FixedApertureMacOperators,
+  createFixedMultiApertureMacOperators,
+  type MixedApertureMacOperators,
+  type OpenMacGrid,
+  type OpeningVolumeFlow,
 } from "./fixed-aperture-mac-operators.js";
 import type { MacFaceField } from "./sealed-mac-operators.js";
 import {
@@ -43,6 +46,16 @@ export interface FixedAperturePressureProjection {
   readonly pressurePa: Float64Array;
   readonly correctionPotentialM2S: Float64Array;
   readonly diagnostics: FixedApertureProjectionDiagnostics;
+}
+
+export interface FixedMultiApertureProjectionDiagnostics
+  extends FixedApertureProjectionDiagnostics {
+  readonly initialVolumeFlowByOpening: readonly OpeningVolumeFlow[];
+  readonly finalVolumeFlowByOpening: readonly OpeningVolumeFlow[];
+}
+
+export interface FixedMultiAperturePressureProjection extends FixedAperturePressureProjection {
+  readonly diagnostics: FixedMultiApertureProjectionDiagnostics;
 }
 
 function finite(value: number): number {
@@ -102,7 +115,7 @@ function checkedLimit(value: number | undefined, maximum: number): number {
 }
 
 function kineticEnergy(
-  op: FixedApertureMacOperators,
+  op: MixedApertureMacOperators<OpenMacGrid>,
   field: MacFaceField,
   densityKgM3: number,
 ): number {
@@ -122,7 +135,7 @@ function kineticEnergy(
   return sum;
 }
 
-function maxFaceRate(grid: FixedApertureMacGrid, field: MacFaceField): number {
+function maxFaceRate(grid: OpenMacGrid, field: MacFaceField): number {
   let maximum = 0;
   for (const [normal, axis] of AXES.entries()) {
     for (const speed of field[axis]) {
@@ -132,9 +145,10 @@ function maxFaceRate(grid: FixedApertureMacGrid, field: MacFaceField): number {
   return maximum;
 }
 
-/** Reference nonincremental projection, zero exterior perturbation pressure. */
-export function projectFixedApertureVelocity(
-  grid: FixedApertureMacGrid,
+/** Shared reference nonincremental projection, zero exterior perturbation pressure. */
+function projectMixedApertureVelocity(
+  grid: OpenMacGrid,
+  op: MixedApertureMacOperators<OpenMacGrid>,
   predictor: MacFaceField,
   dtS: number,
   densityKgM3: number,
@@ -155,7 +169,6 @@ export function projectFixedApertureVelocity(
   ) {
     throw new RangeError("Invalid absolute pressure tolerance cap.");
   }
-  const op = createFixedApertureMacOperators(grid);
   const initialDivergence = op.divergence(predictor);
   const initialNorm = normInf(initialDivergence);
   const tolerance = Math.min(
@@ -296,4 +309,36 @@ export function projectFixedApertureVelocity(
     energyIdentityErrorJ,
   });
   return Object.freeze({ velocity, pressurePa, correctionPotentialM2S: q, diagnostics });
+}
+
+/** Reference nonincremental projection for one fixed aperture. */
+export function projectFixedApertureVelocity(
+  grid: FixedApertureMacGrid,
+  predictor: MacFaceField,
+  dtS: number,
+  densityKgM3: number,
+  options: ProjectionOptions = {},
+): FixedAperturePressureProjection {
+  const op = createFixedApertureMacOperators(grid);
+  return projectMixedApertureVelocity(grid, op, predictor, dtS, densityKgM3, options);
+}
+
+/** All exterior perturbation pressures are zero. No imposed wind or per-opening net constraint. */
+export function projectFixedMultiApertureVelocity(
+  grid: FixedMultiApertureMacGrid,
+  predictor: MacFaceField,
+  dtS: number,
+  densityKgM3: number,
+  options: ProjectionOptions = {},
+): FixedMultiAperturePressureProjection {
+  const op = createFixedMultiApertureMacOperators(grid);
+  const projected = projectMixedApertureVelocity(grid, op, predictor, dtS, densityKgM3, options);
+  return Object.freeze({
+    ...projected,
+    diagnostics: Object.freeze({
+      ...projected.diagnostics,
+      initialVolumeFlowByOpening: op.boundaryVolumeFlowByOpening(predictor),
+      finalVolumeFlowByOpening: op.boundaryVolumeFlowByOpening(projected.velocity),
+    }),
+  });
 }

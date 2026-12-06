@@ -1,4 +1,8 @@
-import type { Axis, FixedApertureMacGrid } from "../../mesh/src/index.js";
+import type {
+  Axis,
+  FixedApertureMacGrid,
+  FixedMultiApertureMacGrid,
+} from "../../mesh/src/index.js";
 import type { MacFaceField } from "./sealed-mac-operators.js";
 
 const AXES = ["x", "y", "z"] as const satisfies readonly Axis[];
@@ -10,8 +14,10 @@ export interface ApertureVolumeFlow {
   readonly netOutwardM3S: number;
 }
 
-export interface FixedApertureMacOperators {
-  readonly grid: FixedApertureMacGrid;
+export type OpenMacGrid = FixedApertureMacGrid | FixedMultiApertureMacGrid;
+
+export interface MixedApertureMacOperators<Grid extends OpenMacGrid> {
+  readonly grid: Grid;
   zeroFaceField(): MacFaceField;
   /** Finite-volume divergence, including the signed exterior aperture flux. */
   divergence(field: MacFaceField): Float64Array;
@@ -22,6 +28,18 @@ export interface FixedApertureMacOperators {
   /** Full interior, half aperture, zero constrained-solid volume in the face norm. */
   faceDualVolumeM3(axis: Axis, index: number): number;
   boundaryVolumeFlow(field: MacFaceField): ApertureVolumeFlow;
+}
+
+export type FixedApertureMacOperators = MixedApertureMacOperators<FixedApertureMacGrid>;
+
+export interface OpeningVolumeFlow extends ApertureVolumeFlow {
+  readonly openingId: string;
+}
+
+export interface FixedMultiApertureMacOperators
+  extends MixedApertureMacOperators<FixedMultiApertureMacGrid> {
+  /** Canonical opening order. Individual net rates need not vanish. */
+  boundaryVolumeFlowByOpening(field: MacFaceField): readonly OpeningVolumeFlow[];
 }
 
 function finite(value: number): number {
@@ -44,14 +62,8 @@ function sumAdd(sum: number, correction: number, value: number): [number, number
   return [updated, finite(updated - sum - term)];
 }
 
-/** Compatible mixed-boundary spatial operators; not a pressure solve or time advance. */
-export function createFixedApertureMacOperators(
-  grid: FixedApertureMacGrid,
-): FixedApertureMacOperators {
-  if (!grid.aperture || grid.aperture.faceCount < 1) {
-    throw new RangeError("Expected a validated fixed-aperture grid.");
-  }
-
+/** Common homogeneous reservoir operators for the two validated topologies. */
+function createMixedApertureMacOperators<Grid extends OpenMacGrid>(grid: Grid) {
   function zeroFaceField(): MacFaceField {
     return Object.freeze({
       x: new Float64Array(grid.faceCounts.x),
@@ -126,7 +138,10 @@ export function createFixedApertureMacOperators(
     return boundary === "aperture" ? grid.cellVolumeM3 / 2 : grid.cellVolumeM3;
   }
 
-  function boundaryVolumeFlow(field: MacFaceField): ApertureVolumeFlow {
+  function boundaryVolumeFlow(
+    field: MacFaceField,
+    onAperture?: (axis: Axis, index: number, outward: number) => void,
+  ): ApertureVolumeFlow {
     validateField(field);
     let inflowM3S = 0;
     let outflowM3S = 0;
@@ -144,6 +159,7 @@ export function createFixedApertureMacOperators(
         }
         if (boundary !== "aperture") continue;
         const outward = finite((minusCell === null ? -value : value) * areaM2);
+        onAperture?.(axis, index, outward);
         [netOutwardM3S, netCorrection] = sumAdd(netOutwardM3S, netCorrection, outward);
         if (outward < 0) {
           [inflowM3S, inCorrection] = sumAdd(inflowM3S, inCorrection, -outward);
@@ -164,4 +180,55 @@ export function createFixedApertureMacOperators(
     faceDualVolumeM3,
     boundaryVolumeFlow,
   });
+}
+
+/** Compatible mixed-boundary spatial operators; not a pressure solve or time advance. */
+export function createFixedApertureMacOperators(
+  grid: FixedApertureMacGrid,
+): FixedApertureMacOperators {
+  if (!grid.aperture || grid.aperture.faceCount < 1) {
+    throw new RangeError("Expected a validated fixed-aperture grid.");
+  }
+  return createMixedApertureMacOperators(grid);
+}
+
+/** Same homogeneous exterior pressure condition on every open face. */
+export function createFixedMultiApertureMacOperators(
+  grid: FixedMultiApertureMacGrid,
+): FixedMultiApertureMacOperators {
+  if (!grid.apertures || grid.apertures.length === 0 || grid.apertureFaceCount < 1) {
+    throw new RangeError("Expected a validated fixed multi-aperture grid.");
+  }
+  const base = createMixedApertureMacOperators(grid);
+  function boundaryVolumeFlowByOpening(field: MacFaceField): readonly OpeningVolumeFlow[] {
+    const totals = new Map(
+      grid.apertures.map((a) => [
+        a.openingId,
+        { inflow: 0, outflow: 0, net: 0, inCorrection: 0, outCorrection: 0, netCorrection: 0 },
+      ]),
+    );
+    base.boundaryVolumeFlow(field, (axis, index, outward) => {
+      const owner = grid.apertureForFace(axis, index);
+      const total = owner === null ? undefined : totals.get(owner.openingId);
+      if (total === undefined) throw new Error("Missing aperture flow owner.");
+      [total.net, total.netCorrection] = sumAdd(total.net, total.netCorrection, outward);
+      if (outward < 0) {
+        [total.inflow, total.inCorrection] = sumAdd(total.inflow, total.inCorrection, -outward);
+      } else {
+        [total.outflow, total.outCorrection] = sumAdd(total.outflow, total.outCorrection, outward);
+      }
+    });
+    return Object.freeze(
+      grid.apertures.map(({ openingId }) => {
+        const total = totals.get(openingId)!;
+        return Object.freeze({
+          openingId,
+          inflowM3S: total.inflow,
+          outflowM3S: total.outflow,
+          netOutwardM3S: total.net,
+        });
+      }),
+    );
+  }
+  return Object.freeze({ ...base, boundaryVolumeFlowByOpening });
 }
