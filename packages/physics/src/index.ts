@@ -116,14 +116,20 @@ export {
 
 export {
   createFixedApertureMacOperators,
+  createFixedMultiApertureMacOperators,
   type ApertureVolumeFlow,
   type FixedApertureMacOperators,
+  type FixedMultiApertureMacOperators,
+  type OpeningVolumeFlow,
 } from "./fixed-aperture-mac-operators.js";
 
 export {
   projectFixedApertureVelocity,
+  projectFixedMultiApertureVelocity,
   type FixedAperturePressureProjection,
   type FixedApertureProjectionDiagnostics,
+  type FixedMultiAperturePressureProjection,
+  type FixedMultiApertureProjectionDiagnostics,
 } from "./fixed-aperture-pressure-projection.js";
 
 export {
