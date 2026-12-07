@@ -1,5 +1,14 @@
-import type { Axis, FixedApertureMacGrid } from "../../mesh/src/index.js";
-import { createFixedApertureMacOperators } from "./fixed-aperture-mac-operators.js";
+import type {
+  Axis,
+  FixedApertureMacGrid,
+  FixedMultiApertureMacGrid,
+} from "../../mesh/src/index.js";
+import {
+  createFixedApertureMacOperators,
+  createFixedMultiApertureMacOperators,
+  type MixedApertureMacOperators,
+  type OpenMacGrid,
+} from "./fixed-aperture-mac-operators.js";
 import type { MacFaceField } from "./sealed-mac-operators.js";
 
 const AXES = ["x", "y", "z"] as const;
@@ -32,12 +41,15 @@ export interface ClippedDualCell {
   readonly outgoingRatePerS: number;
 }
 
-export interface FixedApertureDualCarrier {
-  readonly grid: FixedApertureMacGrid;
+interface MixedApertureDualCarrier<Grid extends OpenMacGrid> {
+  readonly grid: Grid;
   readonly maxPrimalDivergencePerS: number;
   /** Only interior and aperture component nodes are active. */
   dualCell(component: Axis, index: number): ClippedDualCell;
 }
+
+export type FixedApertureDualCarrier = MixedApertureDualCarrier<FixedApertureMacGrid>;
+export type FixedMultiApertureDualCarrier = MixedApertureDualCarrier<FixedMultiApertureMacGrid>;
 
 function finite(value: number): number {
   if (!Number.isFinite(value)) throw new RangeError("Nonfinite clipped dual flux.");
@@ -50,12 +62,12 @@ function flow(area: number, speed: number): number {
   return result;
 }
 
-/** Frozen primal carrier and exact half-cell partition, not a momentum time advance. */
-export function createFixedApertureDualCarrier(
-  grid: FixedApertureMacGrid,
+/** Frozen primal carrier and exact half-cell partition on a validated open grid. */
+function createMixedApertureDualCarrier<Grid extends OpenMacGrid>(
+  grid: Grid,
+  mac: MixedApertureMacOperators<Grid>,
   carrierInput: MacFaceField,
-): FixedApertureDualCarrier {
-  const mac = createFixedApertureMacOperators(grid);
+): MixedApertureDualCarrier<Grid> {
   const primalDivergence = mac.divergence(carrierInput);
   const carrier = {
     x: new Float64Array(carrierInput.x),
@@ -189,4 +201,24 @@ export function createFixedApertureDualCarrier(
   }
 
   return Object.freeze({ grid, maxPrimalDivergencePerS, dualCell });
+}
+
+/** Frozen primal carrier and exact half-cell partition, not a momentum time advance. */
+export function createFixedApertureDualCarrier(
+  grid: FixedApertureMacGrid,
+  carrierInput: MacFaceField,
+): FixedApertureDualCarrier {
+  return createMixedApertureDualCarrier(grid, createFixedApertureMacOperators(grid), carrierInput);
+}
+
+/** Physical aperture subfaces retain their own primal face and therefore opening owner. */
+export function createFixedMultiApertureDualCarrier(
+  grid: FixedMultiApertureMacGrid,
+  carrierInput: MacFaceField,
+): FixedMultiApertureDualCarrier {
+  return createMixedApertureDualCarrier(
+    grid,
+    createFixedMultiApertureMacOperators(grid),
+    carrierInput,
+  );
 }

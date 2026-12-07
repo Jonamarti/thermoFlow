@@ -148,10 +148,12 @@ export {
 
 export {
   createFixedApertureDualCarrier,
+  createFixedMultiApertureDualCarrier,
   type ClippedDualCell,
   type ClippedDualInterface,
   type DualInterfaceKind,
   type FixedApertureDualCarrier,
+  type FixedMultiApertureDualCarrier,
 } from "./fixed-aperture-dual-carrier.js";
 
 export {
