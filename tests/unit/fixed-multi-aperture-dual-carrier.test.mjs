@@ -125,10 +125,46 @@ test("four open walls at anisotropic one-cell corners retain all transverse half
     velocity.y.set([0.25 * sign, 0.5 * sign]);
     const op = createFixedMultiApertureDualCarrier(g, velocity);
     const expected = [
-      ["x", 0, 1.25, [["x-low", 1, -1], ["y-low", 1, -0.25], ["y-high", 1, 0.5]]],
-      ["x", 1, 1, [["x-high", 1, 0.5], ["y-low", 1, -0.25], ["y-high", 1, 0.5]]],
-      ["y", 0, 1, [["x-low", 0.5, -0.5], ["x-high", 0.5, 0.25], ["y-low", 2, -0.5]]],
-      ["y", 1, 1.25, [["x-low", 0.5, -0.5], ["x-high", 0.5, 0.25], ["y-high", 2, 1]]],
+      [
+        "x",
+        0,
+        1.25,
+        [
+          ["x-low", 1, -1],
+          ["y-low", 1, -0.25],
+          ["y-high", 1, 0.5],
+        ],
+      ],
+      [
+        "x",
+        1,
+        1,
+        [
+          ["x-high", 1, 0.5],
+          ["y-low", 1, -0.25],
+          ["y-high", 1, 0.5],
+        ],
+      ],
+      [
+        "y",
+        0,
+        1,
+        [
+          ["x-low", 0.5, -0.5],
+          ["x-high", 0.5, 0.25],
+          ["y-low", 2, -0.5],
+        ],
+      ],
+      [
+        "y",
+        1,
+        1.25,
+        [
+          ["x-low", 0.5, -0.5],
+          ["x-high", 0.5, 0.25],
+          ["y-high", 2, 1],
+        ],
+      ],
     ];
     for (const [component, index, outgoing, parts] of expected) {
       const cell = op.dualCell(component, index);
