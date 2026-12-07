@@ -264,7 +264,10 @@ test("one active window in plural momentum API exactly matches the singular path
     assert.throws(() => op.step(field, NaN));
     assert.throws(() => createFixedMultiApertureMomentumAdvection(g, carrier, 0));
     carrier.z[0] = 1;
-    assert.throws(() => createFixedMultiApertureMomentumAdvection(g, carrier, rho), /solid boundary/);
+    assert.throws(
+      () => createFixedMultiApertureMomentumAdvection(g, carrier, rho),
+      /solid boundary/,
+    );
     carrier.z[0] = 0;
     carrier.z[g.faceIndex("z", 0, 0, 1)] = 0;
     assert.throws(
