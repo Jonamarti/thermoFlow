@@ -1,6 +1,21 @@
-import type { Axis, FixedApertureMacGrid, Vector3 } from "../../mesh/src/index.js";
-import { createFixedApertureDualCarrier } from "./fixed-aperture-dual-carrier.js";
-import { createFixedApertureMacOperators } from "./fixed-aperture-mac-operators.js";
+import type {
+  Axis,
+  FixedApertureMacGrid,
+  FixedMultiApertureMacGrid,
+  Vector3,
+} from "../../mesh/src/index.js";
+import {
+  createFixedApertureDualCarrier,
+  createFixedMultiApertureDualCarrier,
+  type FixedApertureDualCarrier,
+  type FixedMultiApertureDualCarrier,
+} from "./fixed-aperture-dual-carrier.js";
+import {
+  createFixedApertureMacOperators,
+  createFixedMultiApertureMacOperators,
+  type MixedApertureMacOperators,
+  type OpenMacGrid,
+} from "./fixed-aperture-mac-operators.js";
 import type { MacFaceField } from "./sealed-mac-operators.js";
 
 const AXES = ["x", "y", "z"] as const;
@@ -46,8 +61,8 @@ export interface FixedApertureMomentumStep {
   readonly diagnostics: FixedApertureMomentumDiagnostics;
 }
 
-export interface FixedApertureMomentumAdvection {
-  readonly grid: FixedApertureMacGrid;
+interface MixedApertureMomentumAdvection<Grid extends OpenMacGrid> {
+  readonly grid: Grid;
   readonly densityKgM3: number;
   readonly maxPrimalDivergencePerS: number;
   readonly maxDualDivergencePerS: number;
@@ -58,7 +73,38 @@ export interface FixedApertureMomentumAdvection {
   step(field: MacFaceField, dtS: number): FixedApertureMomentumStep;
 }
 
+export type FixedApertureMomentumAdvection = MixedApertureMomentumAdvection<FixedApertureMacGrid>;
+
+export interface OpeningMomentumExchange {
+  readonly openingId: string;
+  readonly apertureExchangeKgMps: Vector3;
+  readonly apertureKineticPowerW: number;
+  readonly apertureInflowMixingDissipationW: number;
+}
+
+export interface FixedMultiApertureMomentumDiagnostics extends FixedApertureMomentumDiagnostics {
+  readonly exchangeByOpening: readonly OpeningMomentumExchange[];
+}
+
+export interface FixedMultiApertureMomentumStep extends FixedApertureMomentumStep {
+  readonly diagnostics: FixedMultiApertureMomentumDiagnostics;
+}
+
+export interface FixedMultiApertureMomentumAdvection
+  extends MixedApertureMomentumAdvection<FixedMultiApertureMacGrid> {
+  step(field: MacFaceField, dtS: number): FixedMultiApertureMomentumStep;
+}
+
 type Triple<T> = [T, T, T];
+
+type ApertureExchangeVisitor = (
+  direction: 0 | 1 | 2,
+  axis: Axis,
+  primalFaceIndex: number,
+  exchange: number,
+  kineticPower: number,
+  inflowMixing: number,
+) => void;
 interface Sum {
   value: number;
   correction: number;
@@ -107,7 +153,7 @@ function positive(value: number): number {
   return value;
 }
 
-function summarize(grid: FixedApertureMacGrid, field: MacFaceField, density: number) {
+function summarize(grid: OpenMacGrid, field: MacFaceField, density: number) {
   const momentum = vectorSums();
   const absoluteMomentum = vectorSums();
   const energy = sum();
@@ -129,16 +175,14 @@ function summarize(grid: FixedApertureMacGrid, field: MacFaceField, density: num
   return { momentum, absoluteMomentum, energy: energy.value, maximum };
 }
 
-/** Frozen-carrier donor transport with explicit aperture and constraint exchanges. */
-export function createFixedApertureMomentumAdvection(
-  grid: FixedApertureMacGrid,
+/** Shared donor transport; the visitor is internal to the plural reporting wrapper. */
+function createMixedApertureMomentumAdvection<Grid extends OpenMacGrid>(
+  grid: Grid,
+  mac: MixedApertureMacOperators<Grid>,
+  carrier: FixedApertureDualCarrier | FixedMultiApertureDualCarrier,
   carrierInput: MacFaceField,
   densityKgM3: number,
-): FixedApertureMomentumAdvection {
-  positive(densityKgM3);
-  positive((densityKgM3 * grid.cellVolumeM3) / 2);
-  const mac = createFixedApertureMacOperators(grid);
-  const carrier = createFixedApertureDualCarrier(grid, carrierInput);
+) {
   const maxPrimalDivergencePerS = carrier.maxPrimalDivergencePerS;
   let maxPrimalFaceRate = 0;
   for (const direction of DIRECTIONS) {
@@ -180,7 +224,11 @@ export function createFixedApertureMomentumAdvection(
     maxOutgoingRatePerS,
     maxCflStepS,
     maxAllowedStepS,
-    step(field: MacFaceField, dtS: number): FixedApertureMomentumStep {
+    step(
+      field: MacFaceField,
+      dtS: number,
+      visit?: ApertureExchangeVisitor,
+    ): FixedApertureMomentumStep {
       if (!Number.isFinite(dtS) || dtS < 0 || dtS > maxAllowedStepS) {
         throw new RangeError("Invalid or unstable open momentum step.");
       }
@@ -243,10 +291,21 @@ export function createFixedApertureMomentumAdvection(
               const exchange = finite(dtS * transferRate);
               add(apertureExchange[direction], exchange);
               add(absoluteExchange[direction], Math.abs(exchange));
-              add(apertureKineticPower, finite(0.5 * transferRate * donor));
+              const kineticPower = finite(0.5 * transferRate * donor);
+              add(apertureKineticPower, kineticPower);
+              let inflowMixing = 0;
               if (q < 0) {
-                add(apertureMixing, finite(0.5 * Math.abs(massRate) * (neighbor - value) ** 2));
+                inflowMixing = finite(0.5 * Math.abs(massRate) * (neighbor - value) ** 2);
+                add(apertureMixing, inflowMixing);
               }
+              visit?.(
+                direction,
+                face.axis,
+                face.primalFaceIndex!,
+                exchange,
+                kineticPower,
+                inflowMixing,
+              );
             } else {
               throw new Error("Nonzero solid physical dual flux.");
             }
@@ -336,6 +395,99 @@ export function createFixedApertureMomentumAdvection(
         energyIdentityErrorJ,
       });
       return Object.freeze({ velocity: next, diagnostics });
+    },
+  });
+}
+
+/** Frozen-carrier donor transport with explicit aperture and constraint exchanges. */
+export function createFixedApertureMomentumAdvection(
+  grid: FixedApertureMacGrid,
+  carrierInput: MacFaceField,
+  densityKgM3: number,
+): FixedApertureMomentumAdvection {
+  positive(densityKgM3);
+  positive((densityKgM3 * grid.cellVolumeM3) / 2);
+  const mac = createFixedApertureMacOperators(grid);
+  const carrier = createFixedApertureDualCarrier(grid, carrierInput);
+  return createMixedApertureMomentumAdvection(grid, mac, carrier, carrierInput, densityKgM3);
+}
+
+/** Same donor closure, with independent signed mechanical accounting by aperture owner. */
+export function createFixedMultiApertureMomentumAdvection(
+  grid: FixedMultiApertureMacGrid,
+  carrierInput: MacFaceField,
+  densityKgM3: number,
+): FixedMultiApertureMomentumAdvection {
+  positive(densityKgM3);
+  positive((densityKgM3 * grid.cellVolumeM3) / 2);
+  const mac = createFixedMultiApertureMacOperators(grid);
+  const carrier = createFixedMultiApertureDualCarrier(grid, carrierInput);
+  const base = createMixedApertureMomentumAdvection(grid, mac, carrier, carrierInput, densityKgM3);
+  return Object.freeze({
+    ...base,
+    step(field: MacFaceField, dtS: number): FixedMultiApertureMomentumStep {
+      const byOpening = new Map(
+        grid.apertures.map((a) => [
+          a.openingId,
+          { exchange: vectorSums(), power: sum(), mixing: sum() },
+        ]),
+      );
+      const absoluteExchange = vectorSums();
+      const absolutePower = sum();
+      const result = base.step(
+        field,
+        dtS,
+        (direction, axis, index, exchange, kineticPower, inflowMixing) => {
+          const owner = grid.apertureForFace(axis, index);
+          const total = owner === null ? undefined : byOpening.get(owner.openingId);
+          if (total === undefined) throw new Error("Missing aperture momentum owner.");
+          add(total.exchange[direction], exchange);
+          add(total.power, kineticPower);
+          add(total.mixing, inflowMixing);
+          add(absoluteExchange[direction], Math.abs(exchange));
+          add(absolutePower, Math.abs(kineticPower));
+        },
+      );
+      const exchangeByOpening = Object.freeze(
+        grid.apertures.map(({ openingId }) => {
+          const total = byOpening.get(openingId)!;
+          return Object.freeze({
+            openingId,
+            apertureExchangeKgMps: tuple(total.exchange),
+            apertureKineticPowerW: total.power.value,
+            apertureInflowMixingDissipationW: total.mixing.value,
+          });
+        }),
+      );
+      const aggregate = vectorSums();
+      const power = sum();
+      const mixing = sum();
+      for (const report of exchangeByOpening) {
+        for (const direction of DIRECTIONS) {
+          add(aggregate[direction], report.apertureExchangeKgMps[direction]);
+        }
+        add(power, report.apertureKineticPowerW);
+        add(mixing, report.apertureInflowMixingDissipationW);
+      }
+      const d = result.diagnostics;
+      for (const direction of DIRECTIONS) {
+        const error = finite(aggregate[direction].value - d.apertureExchangeKgMps[direction]);
+        if (Math.abs(error) > MOMENTUM_RELATIVE_TOLERANCE * absoluteExchange[direction].value) {
+          throw new RangeError("Open momentum per-aperture exchange balance failed.");
+        }
+      }
+      if (
+        Math.abs(finite(power.value - d.apertureKineticPowerW)) >
+          ENERGY_RELATIVE_TOLERANCE * absolutePower.value ||
+        Math.abs(finite(mixing.value - d.apertureInflowMixingDissipationW)) >
+          ENERGY_RELATIVE_TOLERANCE * d.apertureInflowMixingDissipationW
+      ) {
+        throw new RangeError("Open momentum per-aperture energy balance failed.");
+      }
+      return Object.freeze({
+        ...result,
+        diagnostics: Object.freeze({ ...d, exchangeByOpening }),
+      });
     },
   });
 }

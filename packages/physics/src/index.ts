@@ -158,9 +158,14 @@ export {
 
 export {
   createFixedApertureMomentumAdvection,
+  createFixedMultiApertureMomentumAdvection,
   type FixedApertureMomentumAdvection,
   type FixedApertureMomentumDiagnostics,
   type FixedApertureMomentumStep,
+  type FixedMultiApertureMomentumAdvection,
+  type FixedMultiApertureMomentumDiagnostics,
+  type FixedMultiApertureMomentumStep,
+  type OpeningMomentumExchange,
 } from "./fixed-aperture-momentum-advection.js";
 
 export {
