@@ -93,6 +93,12 @@ export { runManufacturedWallViscosity } from "./manufactured-wall-viscosity.js";
 
 export {
   createFixedApertureConvectionStepper,
+  createFixedMultiApertureConvectionStepper,
+  type FixedMultiApertureConvectionAttempt,
+  type FixedMultiApertureConvectionState,
+  type FixedMultiApertureConvectionStepDiagnostics,
+  type FixedMultiApertureConvectionStepper,
+  type OpeningStepBalance,
   type FixedApertureConvectionOptions,
   type FixedApertureStepLimits,
   type FixedApertureStepBalance,
