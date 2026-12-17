@@ -122,7 +122,11 @@ test("nested multi-opening restriction preserves linear means and every signed o
     0.25 * linear([2, 0.25, 1.25]),
     -0.5 * linear([1.75, 0, 1.25]),
   ];
-  for (const [g, f] of [[coarse, result], [middle, intermediate], [fine, source]]) {
+  for (const [g, f] of [
+    [coarse, result],
+    [middle, intermediate],
+    [fine, source],
+  ]) {
     assert.deepEqual(
       fluxes(g, f).map((v) => v.net),
       exactFlux,
