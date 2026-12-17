@@ -73,7 +73,16 @@ function prescribed(grid) {
           axis === "x"
             ? grid.faceIndex(axis, plane, tangent, z)
             : grid.faceIndex(axis, tangent, plane, z);
-        const speed = id === "left" ? [[-2, 1], [-3, 1]][k][j] : [[-2, 1], [-1, 2]][k][j];
+        const speed =
+          id === "left"
+            ? [
+                [-2, 1],
+                [-3, 1],
+              ][k][j]
+            : [
+                [-2, 1],
+                [-1, 2],
+              ][k][j];
         velocity[axis][index] = sign * speed;
       }
     }
@@ -108,7 +117,10 @@ test("native height profiles retain independent gross and signed flow for each o
     assert.ok(Object.isFrozen(p.bands));
     assert.ok(p.bands.every(Object.isFrozen));
   }
-  assert.equal(result.reduce((sum, p) => sum + p.netOutwardM3S, 0), -0.75);
+  assert.equal(
+    result.reduce((sum, p) => sum + p.netOutwardM3S, 0),
+    -0.75,
+  );
   assert.ok(Object.isFrozen(result));
   assert.deepEqual(velocity, before);
 });
