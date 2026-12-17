@@ -121,5 +121,7 @@ export { type OpeningClockBalance } from "./fixed-aperture-clock-opening-ledger.
 
 export {
   diagnoseFixedApertureHeightProfile,
+  diagnoseFixedMultiApertureHeightProfiles,
   type ApertureHeightBand,
+  type OpeningHeightProfile,
 } from "./fixed-aperture-height-profile.js";
