@@ -186,5 +186,7 @@ export {
 
 export {
   createFixedApertureWallDiffusion,
+  createFixedMultiApertureWallDiffusion,
   type FixedApertureWallDiffusion,
+  type FixedMultiApertureWallDiffusion,
 } from "./fixed-aperture-wall-diffusion.js";

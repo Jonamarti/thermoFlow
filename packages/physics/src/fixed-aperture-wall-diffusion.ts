@@ -6,9 +6,14 @@ import {
   type ThermalBoundarySet,
   type ThermalSurface,
 } from "../../domain/src/index.js";
-import type { FixedApertureMacGrid } from "../../mesh/src/index.js";
+import type { FixedApertureMacGrid, FixedMultiApertureMacGrid } from "../../mesh/src/index.js";
 import { DRY_AIR_CV_J_KG_K, DRY_AIR_DENSITY_KG_M3 } from "./air-reference.js";
-import { createFixedApertureMacOperators } from "./fixed-aperture-mac-operators.js";
+import {
+  createFixedApertureMacOperators,
+  createFixedMultiApertureMacOperators,
+  type MixedApertureMacOperators,
+  type OpenMacGrid,
+} from "./fixed-aperture-mac-operators.js";
 import type { MacFaceField } from "./sealed-mac-operators.js";
 import type {
   BoundaryDiffusionDiagnostics,
@@ -21,8 +26,8 @@ const DIRECTIONS = [0, 1, 2] as const;
 const ENERGY_TOLERANCE = 1e-12;
 const VOLUMETRIC_HEAT_CAPACITY = DRY_AIR_DENSITY_KG_M3 * DRY_AIR_CV_J_KG_K;
 
-export interface FixedApertureWallDiffusion {
-  readonly grid: FixedApertureMacGrid;
+interface MixedApertureWallDiffusion<Grid extends OpenMacGrid> {
+  readonly grid: Grid;
   readonly boundaries: ThermalBoundarySet;
   readonly conductivityWmK: number;
   readonly diffusivityM2S: number;
@@ -34,6 +39,9 @@ export interface FixedApertureWallDiffusion {
   heatFluxWm2(field: Float64Array): MacFaceField;
   step(field: Float64Array, dtS: number): BoundaryDiffusionStep;
 }
+
+export type FixedApertureWallDiffusion = MixedApertureWallDiffusion<FixedApertureMacGrid>;
+export type FixedMultiApertureWallDiffusion = MixedApertureWallDiffusion<FixedMultiApertureMacGrid>;
 
 interface Law {
   readonly conductanceWK: number;
@@ -119,11 +127,12 @@ function total(values: SurfaceValues): number {
 }
 
 /** Explicit conductive transport on interior and actual solid faces only. */
-export function createFixedApertureWallDiffusion(
-  grid: FixedApertureMacGrid,
+function createMixedApertureWallDiffusion<Grid extends OpenMacGrid>(
+  grid: Grid,
   conductivityWmK: number,
-  boundaryInput: unknown = ADIABATIC_THERMAL_BOUNDARIES,
-): FixedApertureWallDiffusion {
+  boundaryInput: unknown,
+  createMac: (grid: Grid) => MixedApertureMacOperators<Grid>,
+): MixedApertureWallDiffusion<Grid> {
   if (!Number.isFinite(conductivityWmK) || conductivityWmK < 0) {
     throw new RangeError("Conductivity must be finite and nonnegative.");
   }
@@ -133,7 +142,7 @@ export function createFixedApertureWallDiffusion(
   const diffusivity = k / VOLUMETRIC_HEAT_CAPACITY;
   if (k > 0) positive(diffusivity, "thermal diffusivity");
   const boundaries = inspectThermalBoundaries(boundaryInput);
-  const mac = createFixedApertureMacOperators(grid);
+  const mac = createMac(grid);
   const laws = THERMAL_SURFACES.map((surface, i) => {
     const normal = Math.floor(i / 2);
     return law(
@@ -296,4 +305,32 @@ export function createFixedApertureWallDiffusion(
       });
     },
   });
+}
+
+/** Explicit conduction on the interior and remaining solid surfaces of one opening. */
+export function createFixedApertureWallDiffusion(
+  grid: FixedApertureMacGrid,
+  conductivityWmK: number,
+  boundaryInput: unknown = ADIABATIC_THERMAL_BOUNDARIES,
+): FixedApertureWallDiffusion {
+  return createMixedApertureWallDiffusion(
+    grid,
+    conductivityWmK,
+    boundaryInput,
+    createFixedApertureMacOperators,
+  );
+}
+
+/** All open faces are excluded from conductive wall power, regardless of ownership. */
+export function createFixedMultiApertureWallDiffusion(
+  grid: FixedMultiApertureMacGrid,
+  conductivityWmK: number,
+  boundaryInput: unknown = ADIABATIC_THERMAL_BOUNDARIES,
+): FixedMultiApertureWallDiffusion {
+  return createMixedApertureWallDiffusion(
+    grid,
+    conductivityWmK,
+    boundaryInput,
+    createFixedMultiApertureMacOperators,
+  );
 }
