@@ -1,5 +1,10 @@
-import type { FixedApertureMacGrid } from "../../mesh/src/index.js";
-import { createFixedApertureMacOperators } from "./fixed-aperture-mac-operators.js";
+import type { FixedApertureMacGrid, FixedMultiApertureMacGrid } from "../../mesh/src/index.js";
+import {
+  createFixedApertureMacOperators,
+  createFixedMultiApertureMacOperators,
+  type MixedApertureMacOperators,
+  type OpenMacGrid,
+} from "./fixed-aperture-mac-operators.js";
 import type { MacFaceField } from "./sealed-mac-operators.js";
 import {
   type BuoyancyDiagnostics,
@@ -12,12 +17,15 @@ import {
 const AXES = ["x", "y", "z"] as const;
 const WORK_RELATIVE_TOLERANCE = 1e-10;
 
-export interface FixedApertureBuoyancy {
-  readonly grid: FixedApertureMacGrid;
+interface MixedApertureBuoyancy<Grid extends OpenMacGrid> {
+  readonly grid: Grid;
   readonly options: BuoyancyOptions;
   acceleration(temperatureK: Float64Array): BuoyancySource;
   step(velocity: MacFaceField, temperatureK: Float64Array, dtS: number): BuoyancyStep;
 }
+
+export type FixedApertureBuoyancy = MixedApertureBuoyancy<FixedApertureMacGrid>;
+export type FixedMultiApertureBuoyancy = MixedApertureBuoyancy<FixedMultiApertureMacGrid>;
 
 function finite(value: number): number {
   if (!Number.isFinite(value)) throw new RangeError("Nonfinite buoyancy arithmetic.");
@@ -40,7 +48,7 @@ function maxAbs(values: Float64Array): number {
   return maximum;
 }
 
-function energy(grid: FixedApertureMacGrid, field: MacFaceField, mass: number): number {
+function energy(grid: OpenMacGrid, field: MacFaceField, mass: number): number {
   let sum = 0;
   let correction = 0;
   for (const axis of AXES) {
@@ -59,10 +67,11 @@ function energy(grid: FixedApertureMacGrid, field: MacFaceField, mass: number): 
 }
 
 /** Frozen-temperature force relative to the exterior reservoir hydrostatic reference. */
-export function createFixedApertureBuoyancy(
-  grid: FixedApertureMacGrid,
+function createMixedApertureBuoyancy<Grid extends OpenMacGrid>(
+  grid: Grid,
   optionsInput: BuoyancyOptions,
-): FixedApertureBuoyancy {
+  createMac: (grid: Grid) => MixedApertureMacOperators<Grid>,
+): MixedApertureBuoyancy<Grid> {
   const options = Object.freeze({
     referenceTemperatureK: positive(optionsInput.referenceTemperatureK, "reference temperature"),
     densityKgM3: positive(optionsInput.densityKgM3, "reference density"),
@@ -72,7 +81,7 @@ export function createFixedApertureBuoyancy(
   const mass = positive(options.densityKgM3 * grid.cellVolumeM3, "cell mass");
   positive(mass / 2, "aperture half-cell mass");
   const active = options.gravityMps2 > 0 && options.thermalExpansionPerK > 0;
-  const mac = createFixedApertureMacOperators(grid);
+  const mac = createMac(grid);
 
   function acceleration(temperatureK: Float64Array): BuoyancySource {
     if (!(temperatureK instanceof Float64Array) || temperatureK.length !== grid.cellCount) {
@@ -159,4 +168,18 @@ export function createFixedApertureBuoyancy(
       return Object.freeze({ velocity: next, diagnostics });
     },
   });
+}
+
+export function createFixedApertureBuoyancy(
+  grid: FixedApertureMacGrid,
+  options: BuoyancyOptions,
+): FixedApertureBuoyancy {
+  return createMixedApertureBuoyancy(grid, options, createFixedApertureMacOperators);
+}
+
+export function createFixedMultiApertureBuoyancy(
+  grid: FixedMultiApertureMacGrid,
+  options: BuoyancyOptions,
+): FixedMultiApertureBuoyancy {
+  return createMixedApertureBuoyancy(grid, options, createFixedMultiApertureMacOperators);
 }
