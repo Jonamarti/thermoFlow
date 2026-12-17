@@ -4,13 +4,24 @@ import {
   THERMAL_SURFACES,
   type ThermalBoundarySet,
 } from "../../domain/src/index.js";
-import { createFixedApertureMacGrid, type FixedApertureMacGrid } from "../../mesh/src/index.js";
+import {
+  createFixedApertureMacGrid,
+  createFixedMultiApertureMacGrid,
+  type FixedApertureMacGrid,
+  type FixedMultiApertureMacGrid,
+} from "../../mesh/src/index.js";
 import {
   createFixedApertureBuoyancy,
+  createFixedMultiApertureBuoyancy,
   createFixedApertureMacOperators,
+  createFixedMultiApertureMacOperators,
   createFixedApertureWallDiffusion,
+  createFixedMultiApertureWallDiffusion,
   DRY_AIR_DENSITY_KG_M3,
   type BoundaryDiffusionDiagnostics,
+  type FixedApertureBuoyancy,
+  type FixedApertureMacOperators,
+  type FixedApertureWallDiffusion,
   type MacFaceField,
   type SurfaceValues,
 } from "../../physics/src/index.js";
@@ -24,10 +35,19 @@ import {
 } from "./convection-budget.js";
 import {
   createFixedApertureConvectionStepper,
+  createFixedMultiApertureConvectionStepper,
   type FixedApertureConvectionOptions,
   type FixedApertureConvectionStepDiagnostics,
   type FixedApertureConvectionStepper,
+  type FixedMultiApertureConvectionStepDiagnostics,
 } from "./fixed-aperture-convection-step.js";
+import {
+  addOpeningLedger,
+  emptyOpeningLedger,
+  openingBalances,
+  type OpeningClockBalance,
+  type OpeningLedger,
+} from "./fixed-aperture-clock-opening-ledger.js";
 import { copyVelocity } from "./sealed-convection-step.js";
 
 const RHO = DRY_AIR_DENSITY_KG_M3;
@@ -100,16 +120,22 @@ export interface FixedApertureClockBalance {
   readonly maxNetVolumeImbalanceM3: number;
 }
 
-interface ClockState {
+type OpenGrid = FixedApertureMacGrid | FixedMultiApertureMacGrid;
+
+interface ClockState<
+  D extends FixedApertureConvectionStepDiagnostics = FixedApertureConvectionStepDiagnostics,
+> {
   readonly temperatureK: Float64Array;
   readonly velocity: MacFaceField;
   readonly pressurePa: Float64Array | null;
   readonly thermal: BoundaryDiffusionDiagnostics;
   readonly kineticEnergyJ: number;
-  readonly lastStep: FixedApertureConvectionStepDiagnostics | null;
+  readonly lastStep: D | null;
 }
 
-export interface FixedApertureConvectionSnapshot extends BoundaryDiffusionDiagnostics {
+export interface FixedApertureConvectionSnapshot<
+  D extends FixedApertureConvectionStepDiagnostics = FixedApertureConvectionStepDiagnostics,
+> extends BoundaryDiffusionDiagnostics {
   readonly temperatureK: Float64Array;
   readonly velocity: MacFaceField;
   readonly pressurePa: Float64Array | null;
@@ -121,9 +147,39 @@ export interface FixedApertureConvectionSnapshot extends BoundaryDiffusionDiagno
   readonly boundaries: ThermalBoundarySet;
   readonly kineticEnergyJ: number;
   readonly balance: FixedApertureClockBalance;
-  readonly lastStep: FixedApertureConvectionStepDiagnostics | null;
+  readonly lastStep: D | null;
   readonly work: ConvectionWork;
   readonly lastAdvance: ConvectionWork;
+}
+
+export interface FixedMultiApertureConvectionSnapshot
+  extends FixedApertureConvectionSnapshot<FixedMultiApertureConvectionStepDiagnostics> {
+  readonly balanceByOpening: readonly OpeningClockBalance[];
+}
+
+interface ClockFactories<
+  Grid extends OpenGrid,
+  D extends FixedApertureConvectionStepDiagnostics,
+  Extra,
+> {
+  grid(building: unknown, scenario: unknown): Grid;
+  stepper(
+    grid: Grid,
+    options: FixedApertureConvectionOptions,
+    boundaries?: ThermalBoundarySet,
+  ): FixedApertureConvectionStepper<Grid, D>;
+  mac(grid: Grid): Pick<FixedApertureMacOperators, "zeroFaceField" | "faceDualVolumeM3">;
+  wall(
+    grid: Grid,
+    conductivity: number,
+    boundaries: ThermalBoundarySet,
+  ): Pick<FixedApertureWallDiffusion, "diagnose">;
+  buoyancy(
+    grid: Grid,
+    options: FixedApertureBuoyancy["options"],
+  ): Pick<FixedApertureBuoyancy, "acceleration">;
+  emptyExtra(grid: Grid): Extra;
+  addExtra(old: Extra, diagnostics: D, global: FixedApertureClockBalance): Extra;
 }
 
 function finite(value: number): number {
@@ -287,20 +343,28 @@ function chooseStep(remaining: number, cap: number): number {
 }
 
 /** Bounded fixed-geometry reference clock; no renderer or dynamic window commands. */
-export class FixedApertureConvectionSimulation {
-  readonly #grid: FixedApertureMacGrid;
-  readonly #stepper: FixedApertureConvectionStepper;
+class MixedApertureConvectionSimulation<
+  Grid extends OpenGrid,
+  D extends FixedApertureConvectionStepDiagnostics,
+  Extra,
+> {
+  readonly #grid: Grid;
+  readonly #stepper: FixedApertureConvectionStepper<Grid, D>;
+  readonly #factories: ClockFactories<Grid, D, Extra>;
+  readonly #initialExtra: Extra;
+  #extra: Extra;
   readonly #limits: Required<ConvectionWorkLimits>;
   readonly #durationS: number;
   readonly #requestedMaxStepS: number;
-  readonly #initial: ClockState;
-  #state: ClockState;
+  readonly #initial: ClockState<D>;
+  #state: ClockState<D>;
   #elapsedS = 0;
   #ledger = emptyLedger();
   #work = emptyWork();
   #lastAdvance = emptyWork();
 
   constructor(
+    factories: ClockFactories<Grid, D, Extra>,
     buildingInput: unknown,
     scenarioInput: unknown,
     options: FixedApertureClockOptions,
@@ -311,12 +375,15 @@ export class FixedApertureConvectionSimulation {
   ) {
     const building = inspectBuilding(buildingInput).document;
     const scenario = inspectScenario(scenarioInput, building);
-    this.#grid = createFixedApertureMacGrid(building, scenario);
+    this.#factories = factories;
+    this.#grid = factories.grid(building, scenario);
+    this.#initialExtra = factories.emptyExtra(this.#grid);
+    this.#extra = this.#initialExtra;
     this.#limits = checkedLimits(limits);
     this.#durationS = scenario.time.durationS;
     this.#requestedMaxStepS = scenario.time.maxStepS;
     // The scenario is the only exterior temperature source for the open clock.
-    this.#stepper = createFixedApertureConvectionStepper(
+    this.#stepper = factories.stepper(
       this.grid,
       {
         conductivityWmK: options.conductivityWmK,
@@ -327,19 +394,19 @@ export class FixedApertureConvectionSimulation {
       },
       boundaries,
     );
-    const mac = createFixedApertureMacOperators(this.grid);
+    const mac = factories.mac(this.grid);
     const temperature =
       initialTemperatureK ??
       new Float64Array(this.grid.cellCount).fill(scenario.roomTemperatures[0]!.temperatureK);
     const velocity = initialVelocity ?? mac.zeroFaceField();
     this.#stepper.initialCapS(velocity);
     const config = this.#stepper.configuration;
-    const thermal = createFixedApertureWallDiffusion(
+    const thermal = factories.wall(
       this.grid,
       config.conductivityWmK,
       this.#stepper.boundaries,
     ).diagnose(temperature);
-    createFixedApertureBuoyancy(this.grid, {
+    factories.buoyancy(this.grid, {
       referenceTemperatureK: config.exteriorTemperatureK,
       densityKgM3: RHO,
       thermalExpansionPerK: config.thermalExpansionPerK,
@@ -364,8 +431,12 @@ export class FixedApertureConvectionSimulation {
     this.#state = this.#initial;
   }
 
-  get grid(): FixedApertureMacGrid {
+  get grid(): Grid {
     return this.#grid;
+  }
+
+  protected get extraLedger(): Extra {
+    return this.#extra;
   }
 
   advanceTo(targetS: number): void {
@@ -376,6 +447,7 @@ export class FixedApertureConvectionSimulation {
     const budget = new AdvanceBudget(this.#limits, this.grid.totalFaceCount);
     let state = this.#state;
     let ledger = this.#ledger;
+    let extra = this.#extra;
     let elapsed = this.#elapsedS;
     while (elapsed < targetS) {
       const remaining = targetS - elapsed;
@@ -410,7 +482,8 @@ export class FixedApertureConvectionSimulation {
           lastStep: next.diagnostics,
         };
         ledger = addLedger(ledger, next.diagnostics);
-        balance(this.#initial, state, ledger);
+        const global = balance(this.#initial, state, ledger);
+        extra = this.#factories.addExtra(extra, next.diagnostics, global);
         elapsed = nextTime;
         break;
       }
@@ -419,6 +492,7 @@ export class FixedApertureConvectionSimulation {
     // No persistent mutation until the entire requested interval has passed.
     this.#state = state;
     this.#ledger = ledger;
+    this.#extra = extra;
     this.#elapsedS = targetS;
     this.#work = work;
     this.#lastAdvance = budget.work;
@@ -427,12 +501,13 @@ export class FixedApertureConvectionSimulation {
   reset(): void {
     this.#state = this.#initial;
     this.#ledger = emptyLedger();
+    this.#extra = this.#initialExtra;
     this.#elapsedS = 0;
     this.#work = emptyWork();
     this.#lastAdvance = emptyWork();
   }
 
-  snapshot(): FixedApertureConvectionSnapshot {
+  snapshot(): FixedApertureConvectionSnapshot<D> {
     const state = this.#state;
     return Object.freeze({
       ...state.thermal,
@@ -450,6 +525,84 @@ export class FixedApertureConvectionSimulation {
       lastStep: state.lastStep,
       work: this.#work,
       lastAdvance: this.#lastAdvance,
+    });
+  }
+}
+
+export class FixedApertureConvectionSimulation extends MixedApertureConvectionSimulation<
+  FixedApertureMacGrid,
+  FixedApertureConvectionStepDiagnostics,
+  null
+> {
+  constructor(
+    buildingInput: unknown,
+    scenarioInput: unknown,
+    options: FixedApertureClockOptions,
+    initialTemperatureK?: Float64Array,
+    initialVelocity?: MacFaceField,
+    limits: FixedApertureClockLimits = {},
+    boundaries?: ThermalBoundarySet,
+  ) {
+    super(
+      {
+        grid: createFixedApertureMacGrid,
+        stepper: createFixedApertureConvectionStepper,
+        mac: createFixedApertureMacOperators,
+        wall: createFixedApertureWallDiffusion,
+        buoyancy: createFixedApertureBuoyancy,
+        emptyExtra: () => null,
+        addExtra: () => null,
+      },
+      buildingInput,
+      scenarioInput,
+      options,
+      initialTemperatureK,
+      initialVelocity,
+      limits,
+      boundaries,
+    );
+  }
+}
+
+/** Fixed multi-opening clock, with a cumulative ledger for each canonical opening ID. */
+export class FixedMultiApertureConvectionSimulation extends MixedApertureConvectionSimulation<
+  FixedMultiApertureMacGrid,
+  FixedMultiApertureConvectionStepDiagnostics,
+  OpeningLedger
+> {
+  constructor(
+    buildingInput: unknown,
+    scenarioInput: unknown,
+    options: FixedApertureClockOptions,
+    initialTemperatureK?: Float64Array,
+    initialVelocity?: MacFaceField,
+    limits: FixedApertureClockLimits = {},
+    boundaries?: ThermalBoundarySet,
+  ) {
+    super(
+      {
+        grid: createFixedMultiApertureMacGrid,
+        stepper: createFixedMultiApertureConvectionStepper,
+        mac: createFixedMultiApertureMacOperators,
+        wall: createFixedMultiApertureWallDiffusion,
+        buoyancy: createFixedMultiApertureBuoyancy,
+        emptyExtra: emptyOpeningLedger,
+        addExtra: addOpeningLedger,
+      },
+      buildingInput,
+      scenarioInput,
+      options,
+      initialTemperatureK,
+      initialVelocity,
+      limits,
+      boundaries,
+    );
+  }
+
+  override snapshot(): FixedMultiApertureConvectionSnapshot {
+    return Object.freeze({
+      ...super.snapshot(),
+      balanceByOpening: openingBalances(this.extraLedger),
     });
   }
 }
