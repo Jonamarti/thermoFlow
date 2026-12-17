@@ -106,7 +106,16 @@ function pair(active = ["low", "high"]) {
 function checkBalance(state) {
   const d = state.diagnostics;
   const b = d.balance;
-  const scale = Math.max(b.initialKineticEnergyJ, b.finalKineticEnergyJ);
+  // Intermediate work can be nonzero even when projection restores hydrostatic rest.
+  // Use the documented whole-step energy scale, not just endpoint kinetic energy.
+  const scale = Math.max(
+    b.initialKineticEnergyJ,
+    b.finalKineticEnergyJ,
+    Math.abs(b.momentumEnergyChangeJ),
+    Math.abs(b.viscosityEnergyChangeJ),
+    Math.abs(b.buoyancyWorkJ),
+    Math.abs(b.projectionEnergyChangeJ),
+  );
   assert.ok(Math.abs(b.mechanicalErrorJ) <= 1e-10 * scale);
   assert.ok(Math.abs(b.thermalRelativeError) <= 1e-12);
   near(b.netOutwardM3, 0, 1e-10);
@@ -347,6 +356,20 @@ test("single-opening plural candidate is exactly equal to singular candidate apa
     baseline.diagnostics,
   );
   assert.equal(balanceByOpening.length, 1);
+  // One low opening and no other open face: the two-cell pressure system is
+  // [[3,-1],[-1,1]], with RHS [-w,w], so q=[0,w] and all velocity vanishes.
+  const predictor = 0.1 * 0.1 * 5;
+  const work = (rho * predictor ** 2) / 2;
+  for (const axis of axes) {
+    for (const speed of p.velocity[axis]) near(speed, 0, 1e-12);
+  }
+  near(p.pressurePa[0], 0, 1e-12);
+  near(p.pressurePa[1], (rho * predictor) / 0.1, 1e-12);
+  near(p.diagnostics.balance.buoyancyWorkJ, work, 1e-12);
+  near(p.diagnostics.balance.projectionEnergyChangeJ, -work, 1e-12);
+  assert.ok(Math.abs(p.diagnostics.balance.mechanicalErrorJ) <= 1e-10 * work);
+  for (const value of p.temperatureK) near(value, 305, 1e-10);
+  near(balanceByOpening[0].netOutwardM3, 0, 1e-12);
   checkBalance(p);
 });
 
