@@ -110,11 +110,14 @@ export {
 
 export {
   FixedApertureConvectionSimulation,
+  FixedMultiApertureConvectionSimulation,
+  type FixedMultiApertureConvectionSnapshot,
   type FixedApertureClockOptions,
   type FixedApertureClockLimits,
   type FixedApertureClockBalance,
   type FixedApertureConvectionSnapshot,
 } from "./fixed-aperture-convection-simulation.js";
+export { type OpeningClockBalance } from "./fixed-aperture-clock-opening-ledger.js";
 
 export {
   diagnoseFixedApertureHeightProfile,
