@@ -82,12 +82,12 @@ test("two opposite full apertures give analytic buoyancy and global pressure exc
     const w = dt * 0.1 * contrast;
     const step = op.step(mac.zeroFaceField(), field, dt);
     near(step.velocity.z[1], w);
-    near(step.diagnostics.forceWorkJ, rho * w ** 2 / 2);
+    near(step.diagnostics.forceWorkJ, (rho * w ** 2) / 2);
     const result = projectFixedMultiApertureVelocity(grid, step.velocity, dt, rho);
     // A=[[5,-1],[-1,5]], b=[-w,w].
     near(result.correctionPotentialM2S[0], -w / 6);
     near(result.correctionPotentialM2S[1], w / 6);
-    near(result.velocity.z[1], 2 * w / 3);
+    near(result.velocity.z[1], (2 * w) / 3);
     for (const flow of result.diagnostics.finalVolumeFlowByOpening) {
       near(flow.inflowM3S, Math.abs(w) / 3);
       near(flow.outflowM3S, Math.abs(w) / 3);
