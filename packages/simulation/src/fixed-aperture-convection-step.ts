@@ -1,18 +1,34 @@
 import { ADIABATIC_THERMAL_BOUNDARIES, type ThermalBoundarySet } from "../../domain/src/index.js";
-import type { FixedApertureMacGrid } from "../../mesh/src/index.js";
+import type { FixedApertureMacGrid, FixedMultiApertureMacGrid } from "../../mesh/src/index.js";
 import {
   createFixedApertureBuoyancy,
+  createFixedMultiApertureBuoyancy,
   createFixedApertureMacOperators,
+  createFixedMultiApertureMacOperators,
   createFixedApertureMomentumAdvection,
+  createFixedMultiApertureMomentumAdvection,
   createFixedApertureThermalAdvection,
+  createFixedMultiApertureThermalAdvection,
   createFixedApertureViscosity,
+  createFixedMultiApertureViscosity,
   createFixedApertureWallDiffusion,
+  createFixedMultiApertureWallDiffusion,
   DRY_AIR_CV_J_KG_K,
   DRY_AIR_DENSITY_KG_M3,
   PRESSURE_ABSOLUTE_TOLERANCE_PER_S,
   projectFixedApertureVelocity,
+  projectFixedMultiApertureVelocity,
   type BoundaryDiffusionDiagnostics,
   type BuoyancyDiagnostics,
+  type FixedApertureBuoyancy,
+  type FixedApertureMacOperators,
+  type FixedApertureMomentumAdvection,
+  type FixedApertureThermalAdvection,
+  type FixedApertureViscosity,
+  type FixedApertureWallDiffusion,
+  type FixedMultiApertureAdvectionDiagnostics,
+  type FixedMultiApertureMomentumDiagnostics,
+  type FixedMultiApertureProjectionDiagnostics,
   type FixedApertureAdvectionDiagnostics,
   type FixedApertureMomentumDiagnostics,
   type FixedApertureProjectionDiagnostics,
@@ -59,15 +75,21 @@ export interface FixedApertureStepBalance {
   readonly volumeBalanceErrorM3: number;
 }
 
-export interface FixedApertureConvectionStepDiagnostics {
+type OpenGrid = FixedApertureMacGrid | FixedMultiApertureMacGrid;
+
+export interface FixedApertureConvectionStepDiagnostics<
+  M extends FixedApertureMomentumDiagnostics = FixedApertureMomentumDiagnostics,
+  P extends FixedApertureProjectionDiagnostics = FixedApertureProjectionDiagnostics,
+  A extends FixedApertureAdvectionDiagnostics = FixedApertureAdvectionDiagnostics,
+> {
   readonly dtS: number;
   readonly initialCapS: number;
   readonly projectedCapS: number;
-  readonly momentum: FixedApertureMomentumDiagnostics;
+  readonly momentum: M;
   readonly viscosity: FixedApertureViscosityDiagnostics;
   readonly buoyancy: BuoyancyDiagnostics;
-  readonly projection: FixedApertureProjectionDiagnostics;
-  readonly thermalAdvection: FixedApertureAdvectionDiagnostics;
+  readonly projection: P;
+  readonly thermalAdvection: A;
   readonly wallSurfaceEnergyJ: SurfaceValues;
   readonly wallRelativeEnergyError: number;
   readonly finalMaxDensityAnomaly: number;
@@ -75,24 +97,33 @@ export interface FixedApertureConvectionStepDiagnostics {
   readonly balance: FixedApertureStepBalance;
 }
 
-export interface FixedApertureConvectionState {
+export interface FixedApertureConvectionState<
+  D extends FixedApertureConvectionStepDiagnostics = FixedApertureConvectionStepDiagnostics,
+> {
   readonly temperatureK: Float64Array;
   readonly velocity: MacFaceField;
   readonly pressurePa: Float64Array;
   readonly thermal: BoundaryDiffusionDiagnostics;
-  readonly diagnostics: FixedApertureConvectionStepDiagnostics;
+  readonly diagnostics: D;
 }
 
-export type FixedApertureConvectionAttempt =
+export type FixedApertureConvectionAttempt<
+  D extends FixedApertureConvectionStepDiagnostics = FixedApertureConvectionStepDiagnostics,
+  P extends FixedApertureProjectionDiagnostics = FixedApertureProjectionDiagnostics,
+> =
   | {
       readonly accepted: false;
       readonly capS: number;
-      readonly projection: FixedApertureProjectionDiagnostics;
+      readonly projection: P;
     }
-  | { readonly accepted: true; readonly state: FixedApertureConvectionState };
+  | { readonly accepted: true; readonly state: FixedApertureConvectionState<D> };
 
-export interface FixedApertureConvectionStepper {
-  readonly grid: FixedApertureMacGrid;
+export interface FixedApertureConvectionStepper<
+  Grid extends OpenGrid = FixedApertureMacGrid,
+  D extends FixedApertureConvectionStepDiagnostics = FixedApertureConvectionStepDiagnostics,
+  P extends FixedApertureProjectionDiagnostics = FixedApertureProjectionDiagnostics,
+> {
+  readonly grid: Grid;
   readonly configuration: FixedApertureConvectionOptions;
   readonly boundaries: ThermalBoundarySet;
   readonly staticCapS: number;
@@ -102,7 +133,81 @@ export interface FixedApertureConvectionStepper {
     velocity: MacFaceField,
     dtS: number,
     limits?: FixedApertureStepLimits,
-  ): FixedApertureConvectionAttempt;
+  ): FixedApertureConvectionAttempt<D, P>;
+}
+
+export interface OpeningStepBalance {
+  readonly openingId: string;
+  readonly grossInflowM3: number;
+  readonly grossOutflowM3: number;
+  readonly netOutwardM3: number;
+  readonly netOutwardKg: number;
+  readonly apertureThermalEnergyJ: number;
+}
+
+export interface FixedMultiApertureConvectionStepDiagnostics
+  extends FixedApertureConvectionStepDiagnostics<
+    FixedMultiApertureMomentumDiagnostics,
+    FixedMultiApertureProjectionDiagnostics,
+    FixedMultiApertureAdvectionDiagnostics
+  > {
+  readonly balanceByOpening: readonly OpeningStepBalance[];
+}
+
+export type FixedMultiApertureConvectionState =
+  FixedApertureConvectionState<FixedMultiApertureConvectionStepDiagnostics>;
+export type FixedMultiApertureConvectionAttempt = FixedApertureConvectionAttempt<
+  FixedMultiApertureConvectionStepDiagnostics,
+  FixedMultiApertureProjectionDiagnostics
+>;
+export type FixedMultiApertureConvectionStepper = FixedApertureConvectionStepper<
+  FixedMultiApertureMacGrid,
+  FixedMultiApertureConvectionStepDiagnostics,
+  FixedMultiApertureProjectionDiagnostics
+>;
+
+interface StepFactories<
+  Grid extends OpenGrid,
+  M extends FixedApertureMomentumDiagnostics,
+  P extends FixedApertureProjectionDiagnostics,
+  A extends FixedApertureAdvectionDiagnostics,
+> {
+  wall(
+    grid: Grid,
+    conductivity: number,
+    boundaries: ThermalBoundarySet,
+  ): Omit<FixedApertureWallDiffusion, "grid">;
+  viscosity(
+    grid: Grid,
+    viscosity: number,
+    density: number,
+  ): Omit<FixedApertureViscosity, "grid">;
+  buoyancy(
+    grid: Grid,
+    options: FixedApertureBuoyancy["options"],
+  ): Omit<FixedApertureBuoyancy, "grid">;
+  mac(grid: Grid): Pick<FixedApertureMacOperators, "divergence" | "boundaryVolumeFlow">;
+  momentum(
+    grid: Grid,
+    velocity: MacFaceField,
+    density: number,
+  ): Pick<FixedApertureMomentumAdvection, "maxAllowedStepS" | "maxDualDivergencePerS"> & {
+    step(field: MacFaceField, dt: number): { velocity: MacFaceField; diagnostics: M };
+  };
+  thermal(
+    grid: Grid,
+    velocity: MacFaceField,
+    exterior: number,
+  ): Pick<FixedApertureThermalAdvection, "maxAllowedStepS"> & {
+    step(field: Float64Array, dt: number): { temperatureK: Float64Array; diagnostics: A };
+  };
+  project(
+    grid: Grid,
+    velocity: MacFaceField,
+    dt: number,
+    density: number,
+    options: ProjectionOptions,
+  ): { velocity: MacFaceField; pressurePa: Float64Array; diagnostics: P };
 }
 
 function finite(value: number): number {
@@ -122,7 +227,7 @@ function compensated(values: Iterable<number>): number {
   return sum;
 }
 
-function kinetic(grid: FixedApertureMacGrid, field: MacFaceField): number {
+function kinetic(grid: OpenGrid, field: MacFaceField): number {
   function* terms() {
     for (const axis of AXES) {
       for (let i = 0; i < field[axis].length; i++) {
@@ -136,7 +241,7 @@ function kinetic(grid: FixedApertureMacGrid, field: MacFaceField): number {
   return compensated(terms());
 }
 
-function internal(grid: FixedApertureMacGrid, temperatureK: Float64Array): number {
+function internal(grid: OpenGrid, temperatureK: Float64Array): number {
   const capacity = RHO * CV * grid.cellVolumeM3;
   function* terms() {
     for (const value of temperatureK) yield finite(capacity * value);
@@ -145,14 +250,20 @@ function internal(grid: FixedApertureMacGrid, temperatureK: Float64Array): numbe
 }
 
 /** Pure transactional candidate. Clock, cumulative budget and retries remain separate. */
-export function createFixedApertureConvectionStepper(
-  grid: FixedApertureMacGrid,
+function createMixedApertureConvectionStepper<
+  Grid extends OpenGrid,
+  M extends FixedApertureMomentumDiagnostics,
+  P extends FixedApertureProjectionDiagnostics,
+  A extends FixedApertureAdvectionDiagnostics,
+>(
+  grid: Grid,
   options: FixedApertureConvectionOptions,
-  boundaries: ThermalBoundarySet = ADIABATIC_THERMAL_BOUNDARIES,
-): FixedApertureConvectionStepper {
-  const wall = createFixedApertureWallDiffusion(grid, options.conductivityWmK, boundaries);
-  const viscosity = createFixedApertureViscosity(grid, options.viscosityM2S, RHO);
-  const buoyancy = createFixedApertureBuoyancy(grid, {
+  boundaries: ThermalBoundarySet,
+  factories: StepFactories<Grid, M, P, A>,
+): FixedApertureConvectionStepper<Grid, FixedApertureConvectionStepDiagnostics<M, P, A>, P> {
+  const wall = factories.wall(grid, options.conductivityWmK, boundaries);
+  const viscosity = factories.viscosity(grid, options.viscosityM2S, RHO);
+  const buoyancy = factories.buoyancy(grid, {
     referenceTemperatureK: options.exteriorTemperatureK,
     densityKgM3: RHO,
     thermalExpansionPerK: options.thermalExpansionPerK,
@@ -165,12 +276,12 @@ export function createFixedApertureConvectionStepper(
     thermalExpansionPerK: buoyancy.options.thermalExpansionPerK,
     gravityMps2: buoyancy.options.gravityMps2,
   });
-  const mac = createFixedApertureMacOperators(grid);
+  const mac = factories.mac(grid);
   const staticCapS = Math.min(wall.maxStableStepS, viscosity.maxStableStepS);
 
   function prepare(velocity: MacFaceField) {
-    const momentum = createFixedApertureMomentumAdvection(grid, velocity, RHO);
-    createFixedApertureThermalAdvection(grid, velocity, configuration.exteriorTemperatureK);
+    const momentum = factories.momentum(grid, velocity, RHO);
+    factories.thermal(grid, velocity, configuration.exteriorTemperatureK);
     return momentum;
   }
 
@@ -187,7 +298,7 @@ export function createFixedApertureConvectionStepper(
       velocity: MacFaceField,
       dtS: number,
       limits: FixedApertureStepLimits = {},
-    ): FixedApertureConvectionAttempt {
+    ): FixedApertureConvectionAttempt<FixedApertureConvectionStepDiagnostics<M, P, A>, P> {
       if (!Number.isFinite(dtS) || dtS <= 0) throw new RangeError("Invalid coupled aperture step.");
       wall.diagnose(temperatureK);
       buoyancy.acceleration(temperatureK);
@@ -197,11 +308,11 @@ export function createFixedApertureConvectionStepper(
       const m = carrier.step(velocity, dtS);
       const v = viscosity.step(m.velocity, dtS);
       const b = buoyancy.step(v.velocity, temperatureK, dtS);
-      const p = projectFixedApertureVelocity(grid, b.velocity, dtS, RHO, {
+      const p = factories.project(grid, b.velocity, dtS, RHO, {
         ...limits,
         absoluteToleranceCapPerS: PRESSURE_ABSOLUTE_TOLERANCE_PER_S / 2,
       });
-      const projectedThermal = createFixedApertureThermalAdvection(
+      const projectedThermal = factories.thermal(
         grid,
         p.velocity,
         configuration.exteriorTemperatureK,
@@ -289,7 +400,7 @@ export function createFixedApertureConvectionStepper(
         netOutwardKg,
         volumeBalanceErrorM3,
       });
-      const diagnostics: FixedApertureConvectionStepDiagnostics = Object.freeze({
+      const diagnostics: FixedApertureConvectionStepDiagnostics<M, P, A> = Object.freeze({
         dtS,
         initialCapS,
         projectedCapS,
@@ -312,6 +423,123 @@ export function createFixedApertureConvectionStepper(
           pressurePa: p.pressurePa,
           thermal: t.diagnostics,
           diagnostics,
+        }),
+      });
+    },
+  });
+}
+
+export function createFixedApertureConvectionStepper(
+  grid: FixedApertureMacGrid,
+  options: FixedApertureConvectionOptions,
+  boundaries: ThermalBoundarySet = ADIABATIC_THERMAL_BOUNDARIES,
+): FixedApertureConvectionStepper {
+  return createMixedApertureConvectionStepper(grid, options, boundaries, {
+    wall: createFixedApertureWallDiffusion,
+    viscosity: createFixedApertureViscosity,
+    buoyancy: createFixedApertureBuoyancy,
+    mac: createFixedApertureMacOperators,
+    momentum: createFixedApertureMomentumAdvection,
+    thermal: createFixedApertureThermalAdvection,
+    project: projectFixedApertureVelocity,
+  });
+}
+
+/** Integrate distinct signed opening exchanges, not an individual zero-net constraint. */
+function openingBalances(
+  d: FixedApertureConvectionStepDiagnostics<
+    FixedMultiApertureMomentumDiagnostics,
+    FixedMultiApertureProjectionDiagnostics,
+    FixedMultiApertureAdvectionDiagnostics
+  >,
+): readonly OpeningStepBalance[] {
+  const { dtS, projection, thermalAdvection, balance } = d;
+  const flows = projection.finalVolumeFlowByOpening;
+  const energies = thermalAdvection.thermalEnergyByOpening;
+  if (flows.length !== energies.length) throw new Error("Opening ledger size mismatch.");
+  const reports = flows.map((flow, i) => {
+    const heat = energies[i]!;
+    if (flow.openingId !== heat.openingId) throw new Error("Opening ledger ID mismatch.");
+    const netOutwardM3 = finite(dtS * flow.netOutwardM3S);
+    return Object.freeze({
+      openingId: flow.openingId,
+      grossInflowM3: finite(dtS * flow.inflowM3S),
+      grossOutflowM3: finite(dtS * flow.outflowM3S),
+      netOutwardM3,
+      netOutwardKg: finite(RHO * netOutwardM3),
+      apertureThermalEnergyJ: heat.boundaryThermalEnergyJ,
+    });
+  });
+  const volumeTolerance = finite(dtS * projection.volumeRoundoffToleranceM3S);
+  for (const key of ["grossInflowM3", "grossOutflowM3", "netOutwardM3"] as const) {
+    if (
+      Math.abs(finite(compensated(reports.map((report) => report[key])) - balance[key])) >
+      volumeTolerance
+    ) {
+      throw new RangeError("Coupled per-opening volume balance failed.");
+    }
+  }
+  if (
+    Math.abs(finite(compensated(reports.map((r) => r.netOutwardKg)) - balance.netOutwardKg)) >
+    RHO * volumeTolerance
+  ) {
+    throw new RangeError("Coupled per-opening mass balance failed.");
+  }
+  const heatScale = finite(
+    dtS *
+      Math.max(
+        thermalAdvection.grossInflowThermalPowerW,
+        thermalAdvection.grossOutflowThermalPowerW,
+      ),
+  );
+  if (
+    Math.abs(
+      finite(
+        compensated(reports.map((r) => r.apertureThermalEnergyJ)) - balance.apertureThermalEnergyJ,
+      ),
+    ) >
+    THERMAL_TOLERANCE * heatScale
+  ) {
+    throw new RangeError("Coupled per-opening thermal balance failed.");
+  }
+  return Object.freeze(reports);
+}
+
+export function createFixedMultiApertureConvectionStepper(
+  grid: FixedMultiApertureMacGrid,
+  options: FixedApertureConvectionOptions,
+  boundaries: ThermalBoundarySet = ADIABATIC_THERMAL_BOUNDARIES,
+): FixedMultiApertureConvectionStepper {
+  const base = createMixedApertureConvectionStepper<
+    FixedMultiApertureMacGrid,
+    FixedMultiApertureMomentumDiagnostics,
+    FixedMultiApertureProjectionDiagnostics,
+    FixedMultiApertureAdvectionDiagnostics
+  >(grid, options, boundaries, {
+    wall: createFixedMultiApertureWallDiffusion,
+    viscosity: createFixedMultiApertureViscosity,
+    buoyancy: createFixedMultiApertureBuoyancy,
+    mac: createFixedMultiApertureMacOperators,
+    momentum: createFixedMultiApertureMomentumAdvection,
+    thermal: createFixedMultiApertureThermalAdvection,
+    project: projectFixedMultiApertureVelocity,
+  });
+  return Object.freeze({
+    ...base,
+    attempt(
+      temperatureK: Float64Array,
+      velocity: MacFaceField,
+      dtS: number,
+      limits?: FixedApertureStepLimits,
+    ): FixedMultiApertureConvectionAttempt {
+      const result = base.attempt(temperatureK, velocity, dtS, limits);
+      if (!result.accepted) return result;
+      const d = result.state.diagnostics;
+      return Object.freeze({
+        accepted: true,
+        state: Object.freeze({
+          ...result.state,
+          diagnostics: Object.freeze({ ...d, balanceByOpening: openingBalances(d) }),
         }),
       });
     },
