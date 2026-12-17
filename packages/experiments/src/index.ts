@@ -39,5 +39,6 @@ export { runRobinCoolingBenchmark, type RobinCoolingSuite } from "./robin-coolin
 
 export {
   restrictFixedApertureFields,
+  restrictFixedMultiApertureFields,
   runFixedApertureRefinement,
 } from "./fixed-aperture-refinement.js";
