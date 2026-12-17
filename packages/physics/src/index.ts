@@ -170,9 +170,11 @@ export {
 
 export {
   createFixedApertureViscosity,
+  createFixedMultiApertureViscosity,
   type FixedApertureViscosity,
   type FixedApertureViscosityDiagnostics,
   type FixedApertureViscosityStep,
+  type FixedMultiApertureViscosity,
 } from "./fixed-aperture-viscosity.js";
 
 export {

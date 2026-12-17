@@ -1,9 +1,21 @@
-import type { FixedApertureMacGrid, Vector3 } from "../../mesh/src/index.js";
+import type {
+  FixedApertureMacGrid,
+  FixedMultiApertureMacGrid,
+  Vector3,
+} from "../../mesh/src/index.js";
 import {
   type ClippedDualInterface,
   createFixedApertureDualCarrier,
+  createFixedMultiApertureDualCarrier,
+  type FixedApertureDualCarrier,
+  type FixedMultiApertureDualCarrier,
 } from "./fixed-aperture-dual-carrier.js";
-import { createFixedApertureMacOperators } from "./fixed-aperture-mac-operators.js";
+import {
+  createFixedApertureMacOperators,
+  createFixedMultiApertureMacOperators,
+  type MixedApertureMacOperators,
+  type OpenMacGrid,
+} from "./fixed-aperture-mac-operators.js";
 import type { MacFaceField } from "./sealed-mac-operators.js";
 
 const AXES = ["x", "y", "z"] as const;
@@ -41,14 +53,17 @@ export interface FixedApertureViscosityStep {
   readonly diagnostics: FixedApertureViscosityDiagnostics;
 }
 
-export interface FixedApertureViscosity {
-  readonly grid: FixedApertureMacGrid;
+interface MixedApertureViscosity<Grid extends OpenMacGrid> {
+  readonly grid: Grid;
   readonly viscosityM2S: number;
   readonly densityKgM3: number;
   readonly maxRowSumPerS: number;
   readonly maxStableStepS: number;
   step(field: MacFaceField, dtS: number): FixedApertureViscosityStep;
 }
+
+export type FixedApertureViscosity = MixedApertureViscosity<FixedApertureMacGrid>;
+export type FixedMultiApertureViscosity = MixedApertureViscosity<FixedMultiApertureMacGrid>;
 
 interface Sum {
   value: number;
@@ -94,7 +109,7 @@ function maxAbs(values: Float64Array): number {
   return maximum;
 }
 
-function summarize(grid: FixedApertureMacGrid, field: MacFaceField, density: number) {
+function summarize(grid: OpenMacGrid, field: MacFaceField, density: number) {
   const momentum = vectorSums();
   const absoluteMomentum = vectorSums();
   const energy = sum();
@@ -117,12 +132,17 @@ function summarize(grid: FixedApertureMacGrid, field: MacFaceField, density: num
   return { momentum, absoluteMomentum, energy: energy.value, maximum };
 }
 
-/** Component-wise diffusion, stationary solid walls and zero gradient at the aperture. */
-export function createFixedApertureViscosity(
-  grid: FixedApertureMacGrid,
+/** Shared explicit update on either validated clipped dual topology. */
+function createMixedApertureViscosity<Grid extends OpenMacGrid>(
+  grid: Grid,
   viscosityM2S: number,
   densityKgM3: number,
-): FixedApertureViscosity {
+  createMac: (grid: Grid) => MixedApertureMacOperators<Grid>,
+  createCarrier: (
+    grid: Grid,
+    field: MacFaceField,
+  ) => FixedApertureDualCarrier | FixedMultiApertureDualCarrier,
+): MixedApertureViscosity<Grid> {
   if (!Number.isFinite(viscosityM2S) || viscosityM2S < 0) {
     throw new RangeError("Viscosity must be finite and nonnegative.");
   }
@@ -132,9 +152,9 @@ export function createFixedApertureViscosity(
   const viscosity = viscosityM2S === 0 ? 0 : viscosityM2S;
   positive(densityKgM3 * (grid.cellVolumeM3 / 2));
   positive(densityKgM3 * grid.cellVolumeM3);
-  const mac = createFixedApertureMacOperators(grid);
+  const mac = createMac(grid);
   // Only geometry is used. No advective carrier or solenoidal-field requirement.
-  const geometry = createFixedApertureDualCarrier(grid, mac.zeroFaceField());
+  const geometry = createCarrier(grid, mac.zeroFaceField());
 
   function conductance(face: ClippedDualInterface): number {
     if (viscosity === 0 || face.kind === "aperture") return 0;
@@ -306,4 +326,34 @@ export function createFixedApertureViscosity(
       });
     },
   });
+}
+
+/** Component-wise diffusion, stationary solid walls and zero gradient at the aperture. */
+export function createFixedApertureViscosity(
+  grid: FixedApertureMacGrid,
+  viscosityM2S: number,
+  densityKgM3: number,
+): FixedApertureViscosity {
+  return createMixedApertureViscosity(
+    grid,
+    viscosityM2S,
+    densityKgM3,
+    createFixedApertureMacOperators,
+    createFixedApertureDualCarrier,
+  );
+}
+
+/** Same viscous closure, preserving separately classified solid and open subfaces. */
+export function createFixedMultiApertureViscosity(
+  grid: FixedMultiApertureMacGrid,
+  viscosityM2S: number,
+  densityKgM3: number,
+): FixedMultiApertureViscosity {
+  return createMixedApertureViscosity(
+    grid,
+    viscosityM2S,
+    densityKgM3,
+    createFixedMultiApertureMacOperators,
+    createFixedMultiApertureDualCarrier,
+  );
 }
