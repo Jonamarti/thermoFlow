@@ -179,7 +179,9 @@ export {
 
 export {
   createFixedApertureBuoyancy,
+  createFixedMultiApertureBuoyancy,
   type FixedApertureBuoyancy,
+  type FixedMultiApertureBuoyancy,
 } from "./fixed-aperture-buoyancy.js";
 
 export {
