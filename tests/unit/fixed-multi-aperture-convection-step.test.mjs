@@ -144,7 +144,10 @@ function checkPair(grid, state, w, q0, q1, dt) {
   near(state.pressurePa[1], (rho * q1) / dt);
   const d = state.diagnostics;
   near(d.balance.finalKineticEnergyJ, rho * w ** 2);
-  assert.deepEqual(d.balanceByOpening.map((item) => item.openingId), ["high", "low"]);
+  assert.deepEqual(
+    d.balanceByOpening.map((item) => item.openingId),
+    ["high", "low"],
+  );
   near(d.balanceByOpening[0].netOutwardM3, dt * w);
   near(d.balanceByOpening[1].netOutwardM3, -dt * w);
   near(d.balance.grossInflowM3, dt * Math.abs(w));

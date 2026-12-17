@@ -177,11 +177,7 @@ interface StepFactories<
     conductivity: number,
     boundaries: ThermalBoundarySet,
   ): Omit<FixedApertureWallDiffusion, "grid">;
-  viscosity(
-    grid: Grid,
-    viscosity: number,
-    density: number,
-  ): Omit<FixedApertureViscosity, "grid">;
+  viscosity(grid: Grid, viscosity: number, density: number): Omit<FixedApertureViscosity, "grid">;
   buoyancy(
     grid: Grid,
     options: FixedApertureBuoyancy["options"],
