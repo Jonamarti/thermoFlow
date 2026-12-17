@@ -251,16 +251,8 @@ test("adaptive retries match the independent opposite-height four-second oracle"
     const [high, low] = s.balanceByOpening;
     near(high.netOutwardM3, Math.sign(contrast) * 1.3645200995029483);
     near(low.netOutwardM3, -high.netOutwardM3);
-    near(
-      low.apertureThermalEnergyJ,
-      contrast > 0 ? 352701.155319522 : -347347.27728247794,
-      1e-7,
-    );
-    near(
-      high.apertureThermalEnergyJ,
-      contrast > 0 ? -358055.03335656616 : 352701.1553195221,
-      1e-7,
-    );
+    near(low.apertureThermalEnergyJ, contrast > 0 ? 352701.155319522 : -347347.27728247794, 1e-7);
+    near(high.apertureThermalEnergyJ, contrast > 0 ? -358055.03335656616 : 352701.1553195221, 1e-7);
     checkBalance(s);
   }
 });
@@ -322,9 +314,7 @@ test("four partial windows accumulate signed exchange across separate advances",
 });
 
 test("single-opening plural clock has exact singular state, work and global ledger parity", () => {
-  const { building, scenario } = fixture([1, 1, 2], 1, [
-    ["window", "x:1000:0:1000", 0, 1, 0, 2],
-  ]);
+  const { building, scenario } = fixture([1, 1, 2], 1, [["window", "x:1000:0:1000", 0, 1, 0, 2]]);
   scenario.roomTemperatures[0].temperatureK = 305;
   const plural = new FixedMultiApertureConvectionSimulation(building, scenario, options);
   const singular = new FixedApertureConvectionSimulation(building, scenario, options);
@@ -343,10 +333,7 @@ test("single-opening plural clock has exact singular state, work and global ledg
       const { exchangeByOpening, ...m } = momentum;
       const { initialVolumeFlowByOpening, finalVolumeFlowByOpening, ...p } = projection;
       const { volumeFlowByOpening, thermalEnergyByOpening, ...a } = thermalAdvection;
-      assert.deepEqual(
-        { ...rest, momentum: m, projection: p, thermalAdvection: a },
-        oldStep,
-      );
+      assert.deepEqual({ ...rest, momentum: m, projection: p, thermalAdvection: a }, oldStep);
       assert.equal(balanceByOpening.length, 1);
     }
     assert.equal(balanceByOpening.length, 1);

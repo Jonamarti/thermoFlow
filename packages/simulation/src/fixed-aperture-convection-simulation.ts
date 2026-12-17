@@ -401,17 +401,17 @@ class MixedApertureConvectionSimulation<
     const velocity = initialVelocity ?? mac.zeroFaceField();
     this.#stepper.initialCapS(velocity);
     const config = this.#stepper.configuration;
-    const thermal = factories.wall(
-      this.grid,
-      config.conductivityWmK,
-      this.#stepper.boundaries,
-    ).diagnose(temperature);
-    factories.buoyancy(this.grid, {
-      referenceTemperatureK: config.exteriorTemperatureK,
-      densityKgM3: RHO,
-      thermalExpansionPerK: config.thermalExpansionPerK,
-      gravityMps2: config.gravityMps2,
-    }).acceleration(temperature);
+    const thermal = factories
+      .wall(this.grid, config.conductivityWmK, this.#stepper.boundaries)
+      .diagnose(temperature);
+    factories
+      .buoyancy(this.grid, {
+        referenceTemperatureK: config.exteriorTemperatureK,
+        densityKgM3: RHO,
+        thermalExpansionPerK: config.thermalExpansionPerK,
+        gravityMps2: config.gravityMps2,
+      })
+      .acceleration(temperature);
     let kineticEnergyJ = 0;
     for (const axis of AXES) {
       for (let i = 0; i < velocity[axis].length; i++) {

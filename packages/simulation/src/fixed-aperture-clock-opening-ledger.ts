@@ -107,7 +107,9 @@ function verify(ledger: OpeningLedger, global: GlobalBalance): void {
       Math.abs(finite(v.grossOutflowM3 - v.grossInflowM3 - v.netOutwardM3)) > volumeTolerance ||
       Math.abs(finite(v.netOutwardKg - RHO * v.netOutwardM3)) > RHO * volumeTolerance ||
       Math.abs(
-        finite(v.grossInflowThermalEnergyJ - v.grossOutflowThermalEnergyJ - v.apertureThermalEnergyJ),
+        finite(
+          v.grossInflowThermalEnergyJ - v.grossOutflowThermalEnergyJ - v.apertureThermalEnergyJ,
+        ),
       ) >
         RELATIVE_TOLERANCE * localHeatScale
     ) {
@@ -126,7 +128,9 @@ function verify(ledger: OpeningLedger, global: GlobalBalance): void {
     throw new RangeError("Cumulative grouped opening mass balance failed.");
   }
   if (
-    Math.abs(finite(sumEntries(entries, "apertureThermalEnergyJ") - global.apertureThermalEnergyJ)) >
+    Math.abs(
+      finite(sumEntries(entries, "apertureThermalEnergyJ") - global.apertureThermalEnergyJ),
+    ) >
       RELATIVE_TOLERANCE * heatScale ||
     Math.abs(finite(sumEntries(entries, "grossInflowThermalEnergyJ") - globalInflowHeat[0])) >
       RELATIVE_TOLERANCE * heatScale ||
