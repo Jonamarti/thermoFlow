@@ -2,9 +2,12 @@ import { scenarioBuildingKey } from "../../domain/src/index.js";
 import {
   FixedApertureConvectionSimulation,
   type FixedApertureConvectionSnapshot,
+  type FixedMultiApertureConvectionStepper,
 } from "../../simulation/src/index.js";
 
 type Grid = FixedApertureConvectionSimulation["grid"];
+type MultiGrid = FixedMultiApertureConvectionStepper["grid"];
+type OpenGrid = Grid | MultiGrid;
 type Fields = Pick<FixedApertureConvectionSnapshot, "temperatureK" | "velocity">;
 type Axis = "x" | "y" | "z";
 const AXES = ["x", "y", "z"] as const;
@@ -34,16 +37,35 @@ function checkArray(field: Float64Array, count: number): void {
   for (const value of field) finite(value);
 }
 
-function nestedRatios(support: Grid, source: Grid): [number, number, number] {
+function apertures(grid: OpenGrid) {
+  return "apertures" in grid ? grid.apertures : [grid.aperture];
+}
+
+function openingId(grid: OpenGrid, axis: Axis, index: number): string | undefined {
+  if ("apertures" in grid) return grid.apertureForFace(axis, index)?.openingId;
+  return grid.aperture.openingId;
+}
+
+function nestedRatios(support: OpenGrid, source: OpenGrid): [number, number, number] {
+  const coarseOpenings = apertures(support);
+  const fineOpenings = apertures(source);
   requireCase(
     support.buildingKey === source.buildingKey &&
       support.roomId === source.roomId &&
-      support.aperture.openingId === source.aperture.openingId &&
-      support.aperture.axis === source.aperture.axis &&
-      support.aperture.outwardSign === source.aperture.outwardSign &&
+      coarseOpenings.length === fineOpenings.length &&
+      coarseOpenings.every((a, i) => {
+        const b = fineOpenings[i]!;
+        return (
+          a.openingId === b.openingId &&
+          a.wallId === b.wallId &&
+          a.axis === b.axis &&
+          a.tangentAxis === b.tangentAxis &&
+          a.outwardSign === b.outwardSign
+        );
+      }) &&
       support.lengthsM.every((value, i) => value === source.lengthsM[i]) &&
       support.originM.every((value, i) => value === source.originM[i]),
-    "Refinement requires identical geometry and aperture.",
+    "Refinement requires identical geometry and aperture ownership.",
   );
   const r: [number, number, number] = [
     source.shape[0] / support.shape[0],
@@ -54,23 +76,23 @@ function nestedRatios(support: Grid, source: Grid): [number, number, number] {
     r.every((value) => Number.isSafeInteger(value) && value >= 1),
     "Refinement requires nested integer grids.",
   );
-  const a = support.aperture;
-  const b = source.aperture;
-  const normal = a.axis === "x" ? 0 : 1;
-  const tangent = 1 - normal;
-  requireCase(
-    a.facePlaneIndex * r[normal] === b.facePlaneIndex &&
-      a.tangentStartIndex * r[tangent]! === b.tangentStartIndex &&
-      a.tangentEndIndex * r[tangent]! === b.tangentEndIndex &&
-      a.zStartIndex * r[2] === b.zStartIndex &&
-      a.zEndIndex * r[2] === b.zEndIndex,
-    "Refinement aperture masks do not align.",
-  );
+  for (const [i, a] of coarseOpenings.entries()) {
+    const b = fineOpenings[i]!;
+    const normal = a.axis === "x" ? 0 : 1;
+    const tangent = 1 - normal;
+    requireCase(
+      a.facePlaneIndex * r[normal] === b.facePlaneIndex &&
+        a.tangentStartIndex * r[tangent]! === b.tangentStartIndex &&
+        a.tangentEndIndex * r[tangent]! === b.tangentEndIndex &&
+        a.zStartIndex * r[2] === b.zStartIndex &&
+        a.zEndIndex * r[2] === b.zEndIndex,
+      "Refinement aperture masks do not align.",
+    );
+  }
   return r;
 }
 
-/** Volume averages of cells and area averages of coincident staggered normal faces. */
-export function restrictFixedApertureFields(support: Grid, source: Grid, field: Fields): Fields {
+function restrictAlignedFields(support: OpenGrid, source: OpenGrid, field: Fields): Fields {
   const r = nestedRatios(support, source);
   checkArray(field.temperatureK, source.cellCount);
   for (const axis of AXES) checkArray(field.velocity[axis], source.faceCounts[axis]);
@@ -109,6 +131,13 @@ export function restrictFixedApertureFields(support: Grid, source: Grid, field: 
               fineFace.boundary === face.boundary && (face.boundary !== "solid" || value === 0),
               "Refinement face masks or solid normals disagree.",
             );
+            if (face.boundary === "aperture") {
+              const owner = openingId(support, axis, c);
+              requireCase(
+                owner !== undefined && owner === openingId(source, axis, index),
+                "Refinement aperture face ownership disagrees.",
+              );
+            }
             sum = finite(sum + value);
           }
         }
@@ -117,6 +146,20 @@ export function restrictFixedApertureFields(support: Grid, source: Grid, field: 
     }
   }
   return { temperatureK, velocity };
+}
+
+/** Volume averages of cells and area averages of coincident staggered normal faces. */
+export function restrictFixedApertureFields(support: Grid, source: Grid, field: Fields): Fields {
+  return restrictAlignedFields(support, source, field);
+}
+
+/** Same restriction, with exactly aligned masks and matching owner IDs for every opening. */
+export function restrictFixedMultiApertureFields(
+  support: MultiGrid,
+  source: MultiGrid,
+  field: Fields,
+): Fields {
+  return restrictAlignedFields(support, source, field);
 }
 
 function differences(support: Grid, a: Fields, b: Fields) {
