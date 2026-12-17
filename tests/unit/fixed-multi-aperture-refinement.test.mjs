@@ -61,7 +61,12 @@ test("paired multiventilation smoke uses identical clocks and native opening led
           row[key],
         );
       }
-      for (const key of ["grossInflowM3", "grossOutflowM3", "netOutwardM3", "apertureThermalEnergyJ"]) {
+      for (const key of [
+        "grossInflowM3",
+        "grossOutflowM3",
+        "netOutwardM3",
+        "apertureThermalEnergyJ",
+      ]) {
         near(
           row.balanceByOpening.reduce((sum, p) => sum + p[key], 0),
           row.balance[key],
