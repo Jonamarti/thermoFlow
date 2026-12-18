@@ -2,6 +2,8 @@ name: Fixed multi-aperture coupled mesh and time refinement
 on:
   pull_request:
     paths:
+      - 'packages/physics/src/fixed-aperture-mac-operators.ts'
+      - 'packages/physics/src/fixed-aperture-pressure-projection.ts'
       - '.github/workflows/fixed-multi-aperture-refinement.yml'
       - 'packages/experiments/src/fixed-aperture-refinement.ts'
       - 'scripts/fixed-multi-aperture-refinement.mjs'

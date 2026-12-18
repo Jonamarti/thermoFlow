@@ -84,6 +84,30 @@ function createMixedApertureMacOperators<Grid extends OpenMacGrid>(grid: Grid) {
     for (const axis of AXES) validateArray(field[axis], grid.faceCounts[axis]);
   }
 
+  function faceGradient(
+    scalar: Float64Array,
+    face: ReturnType<OpenMacGrid["faceInfo"]>,
+    distance: number,
+  ): number {
+    const { minusCell: m, plusCell: p, boundary } = face;
+    if (boundary === "aperture") {
+      return finite((m === null ? scalar[p!]! : -scalar[m]!) / (distance / 2));
+    }
+    return finite((scalar[p!]! - scalar[m!]!) / distance);
+  }
+
+  function accumulateDivergence(
+    result: Float64Array,
+    face: ReturnType<OpenMacGrid["faceInfo"]>,
+    value: number,
+    distance: number,
+  ): void {
+    const { minusCell: m, plusCell: p } = face;
+    const fluxPerVolume = finite(value / distance);
+    if (m !== null) result[m] = finite(result[m]! + fluxPerVolume);
+    if (p !== null) result[p] = finite(result[p]! - fluxPerVolume);
+  }
+
   function gradient(scalar: Float64Array): MacFaceField {
     validateArray(scalar, grid.cellCount);
     const result = zeroFaceField();
@@ -91,14 +115,9 @@ function createMixedApertureMacOperators<Grid extends OpenMacGrid>(grid: Grid) {
       const distance = grid.spacingM[normal]!;
       const output = result[axis];
       for (let index = 0; index < output.length; index++) {
-        const { minusCell: m, plusCell: p, boundary } = grid.faceInfo(axis, index);
-        if (boundary === "solid") continue;
-        if (boundary === "aperture") {
-          // Positive-axis gradient to the zero reservoir at half-cell distance.
-          output[index] = finite((m === null ? scalar[p!]! : -scalar[m]!) / (distance / 2));
-        } else {
-          output[index] = finite((scalar[p!]! - scalar[m!]!) / distance);
-        }
+        const face = grid.faceInfo(axis, index);
+        if (face.boundary === "solid") continue;
+        output[index] = faceGradient(scalar, face, distance);
       }
     }
     return result;
@@ -111,23 +130,31 @@ function createMixedApertureMacOperators<Grid extends OpenMacGrid>(grid: Grid) {
       const distance = grid.spacingM[normal]!;
       const input = field[axis];
       for (let index = 0; index < input.length; index++) {
-        const { minusCell: m, plusCell: p, boundary } = grid.faceInfo(axis, index);
+        const face = grid.faceInfo(axis, index);
         const value = input[index]!;
-        if (boundary === "solid") {
+        if (face.boundary === "solid") {
           if (value !== 0) throw new RangeError("Nonzero normal field at solid boundary.");
           continue;
         }
-        const fluxPerVolume = finite(value / distance);
-        if (m !== null) result[m] = finite(result[m]! + fluxPerVolume);
-        if (p !== null) result[p] = finite(result[p]! - fluxPerVolume);
+        accumulateDivergence(result, face, value, distance);
       }
     }
     return result;
   }
 
   function negativeLaplacian(scalar: Float64Array): Float64Array {
-    // Reference composition: two full topology traversals, with no second stencil.
-    const result = divergence(gradient(scalar));
+    // Fuse -D(Gq), preserving both divisions and the original face summation order.
+    // No intermediate face field is required. Final projection still checks D and G.
+    validateArray(scalar, grid.cellCount);
+    const result = new Float64Array(grid.cellCount);
+    for (const [normal, axis] of AXES.entries()) {
+      const distance = grid.spacingM[normal]!;
+      for (let index = 0; index < grid.faceCounts[axis]; index++) {
+        const face = grid.faceInfo(axis, index);
+        if (face.boundary === "solid") continue;
+        accumulateDivergence(result, face, faceGradient(scalar, face, distance), distance);
+      }
+    }
     for (let i = 0; i < result.length; i++) result[i] = finite(-result[i]!);
     return result;
   }

@@ -180,7 +180,8 @@ function projectMixedApertureVelocity(
   let iterations = 0;
   let matrixFaceVisits = 0;
   const apply = (values: Float64Array): Float64Array => {
-    matrixFaceVisits += 2 * grid.totalFaceCount;
+    // Fused -DG performs one complete face traversal per application.
+    matrixFaceVisits += grid.totalFaceCount;
     if (matrixFaceVisits > maxFaceVisits) {
       throw new RangeError("Pressure matrix work budget exceeded.");
     }
