@@ -643,3 +643,43 @@ export function runFixedMultiApertureRefinement(mode: RefinementMode = "full") {
     openings: MULTI_OPENINGS.map((opening) => ({ ...opening, widthM: 0.5, heightM: 0.5 })),
   };
 }
+
+/** Bounded fourth-mesh pilot; not a replacement for the paired full campaign. */
+export function runFixedMultiApertureFinePilot(mode: RefinementMode = "full") {
+  requireCase(mode === "smoke" || mode === "full", "Unknown fine aperture pilot mode.");
+  const meshes = [0.25, 0.125, 0.0625];
+  const dt = 1 / 256;
+  const durationS = mode === "full" ? 0.125 : dt;
+  const observationStepS = mode === "full" ? 1 / 32 : dt;
+  const cases = meshes.map((h) =>
+    runAlignedCase(
+      createMultiCase(h, dt, durationS),
+      h,
+      dt,
+      durationS,
+      observationStepS,
+      observeMulti,
+    ),
+  );
+  const support = cases[0]!.grid;
+  const coarse = compare("space", support, cases[0]!, cases[1]!);
+  const fine = compare("space", support, cases[1]!, cases[2]!);
+  const nativeFine = compare("space", cases[1]!.grid, cases[1]!, cases[2]!);
+  return {
+    mode,
+    roomM: ROOM_M,
+    options: OPTIONS,
+    initialTemperatureK: 305,
+    exteriorTemperatureK: 300,
+    openings: MULTI_OPENINGS.map((opening) => ({ ...opening, widthM: 0.5, heightM: 0.5 })),
+    durationS,
+    observationStepS,
+    cases: cases.map((c) => c.summary),
+    comparisons: [coarse, fine, nativeFine],
+    spatialRatios: coarse.rows.map((row, index) => ({
+      elapsedS: row.elapsedS,
+      temperatureRatio: ratio(row.temperatureRmsK, fine.rows[index]!.temperatureRmsK),
+      velocityRatio: ratio(row.velocityRmsMps, fine.rows[index]!.velocityRmsMps),
+    })),
+  };
+}

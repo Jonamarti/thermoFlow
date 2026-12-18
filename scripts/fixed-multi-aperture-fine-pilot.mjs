@@ -1,0 +1,40 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { arch, cpus, platform, release } from "node:os";
+import { performance } from "node:perf_hooks";
+import { runFixedMultiApertureFinePilot } from "../dist/packages/experiments/src/index.js";
+
+const mode = process.argv[2] ?? "full";
+if (process.argv.length > 3 || !["smoke", "full"].includes(mode)) {
+  throw new Error("Usage: fixed-multi-aperture-fine-pilot.mjs [smoke|full]");
+}
+const sha = process.env.GITHUB_SHA ?? "local";
+if (sha !== "local" && !/^[0-9a-f]{40}$/.test(sha)) throw new Error("Invalid experiment SHA.");
+const start = performance.now();
+const result = runFixedMultiApertureFinePilot(mode);
+const wallSeconds = (performance.now() - start) / 1000;
+const report = {
+  ...result,
+  sha,
+  node: process.version,
+  host: {
+    platform: platform(),
+    arch: arch(),
+    release: release(),
+    cpu: cpus()[0]?.model ?? "unknown",
+  },
+  wallSeconds,
+};
+await mkdir("artifacts", { recursive: true });
+await writeFile(
+  "artifacts/fixed-multi-aperture-fine-pilot.json",
+  JSON.stringify(report, null, 2) + "\n",
+);
+console.log(
+  JSON.stringify({
+    mode,
+    cases: result.cases.map(({ rows, ...c }) => ({ ...c, final: rows.at(-1) })),
+    comparisons: result.comparisons.map(({ rows, ...c }) => ({ ...c, final: rows.at(-1) })),
+    spatialRatios: result.spatialRatios,
+    wallSeconds,
+  }),
+);
