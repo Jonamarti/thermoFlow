@@ -1,7 +1,10 @@
 import { scenarioBuildingKey } from "../../domain/src/index.js";
 import {
+  diagnoseFixedMultiApertureHeightProfiles,
   FixedApertureConvectionSimulation,
+  FixedMultiApertureConvectionSimulation,
   type FixedApertureConvectionSnapshot,
+  type FixedMultiApertureConvectionSnapshot,
   type FixedMultiApertureConvectionStepper,
 } from "../../simulation/src/index.js";
 
@@ -162,7 +165,7 @@ export function restrictFixedMultiApertureFields(
   return restrictAlignedFields(support, source, field);
 }
 
-function differences(support: Grid, a: Fields, b: Fields) {
+function differences(support: OpenGrid, a: Fields, b: Fields) {
   let temperatureSquare = 0;
   for (let i = 0; i < support.cellCount; i++) {
     temperatureSquare += (a.temperatureK[i]! - b.temperatureK[i]!) ** 2;
@@ -289,11 +292,112 @@ function observe(grid: Grid, s: FixedApertureConvectionSnapshot) {
   });
 }
 
-function runCase(h: number, dt: number, durationS: number, observationStepS: number) {
-  const sim = createCase(h, dt, durationS);
-  const grid = sim.grid;
+const MULTI_OPENINGS = [
+  { id: "low", wallId: "x:0:0:1000", offsetM: 0, sillM: 0 },
+  { id: "high", wallId: "x:2000:0:1000", offsetM: 0, sillM: 1.5 },
+] as const;
+
+function createMultiCase(h: number, dt: number, durationS: number) {
+  const building = {
+    schemaVersion: 1,
+    id: "aligned-multi-aperture-refinement",
+    heightM: ROOM_M[2],
+    rooms: [{ id: "room", xM: 0, yM: 0, widthM: ROOM_M[0], depthM: ROOM_M[1] }],
+    openings: MULTI_OPENINGS.map((opening) => ({
+      ...opening,
+      kind: "window",
+      widthM: 0.5,
+      heightM: 0.5,
+      operation: "casement",
+      hinge: "start",
+      swing: "positive",
+      shutter: false,
+    })),
+  };
+  const scenario = {
+    schemaVersion: 1,
+    buildingId: building.id,
+    buildingKey: scenarioBuildingKey(building),
+    roomTemperatures: [{ roomId: "room", temperatureK: 305 }],
+    exteriorTemperatureK: 300,
+    openingStates: MULTI_OPENINGS.map(({ id }) => ({
+      openingId: id,
+      mode: "casement",
+      angleRad: Math.PI / 2,
+      shutter: null,
+    })),
+    mesh: { cellSizeM: h },
+    time: { durationS, maxStepS: dt },
+  };
+  const sim = new FixedMultiApertureConvectionSimulation(building, scenario, OPTIONS);
   requireCase(
-    grid.spacingM.every((value) => value === h) && grid.aperture.areaM2 === 0.5,
+    sim.grid.apertures.length === 2 && sim.grid.apertures.every((a) => a.areaM2 === 0.25),
+    "Unexpected multi-opening refinement geometry.",
+  );
+  return sim;
+}
+
+function observeMulti(grid: MultiGrid, s: FixedMultiApertureConvectionSnapshot) {
+  let temperatureSum = 0;
+  for (const value of s.temperatureK) temperatureSum = finite(temperatureSum + value);
+  const heightProfiles = diagnoseFixedMultiApertureHeightProfiles(grid, s.velocity);
+  const keys = ["inflowM3S", "outflowM3S", "netOutwardM3S"] as const;
+  const total = { inflowM3S: 0, outflowM3S: 0, netOutwardM3S: 0 };
+  for (const [i, profile] of heightProfiles.entries()) {
+    const opening = grid.apertures[i]!;
+    const cumulative = s.balanceByOpening[i];
+    requireCase(
+      profile.openingId === opening.openingId && cumulative?.openingId === opening.openingId,
+      "Native profile or cumulative opening ledger order mismatch.",
+    );
+    for (const key of keys) total[key] = finite(total[key] + profile[key]);
+    if (s.lastStep !== null) {
+      const expected = s.lastStep.projection.finalVolumeFlowByOpening[i]!;
+      const tolerance =
+        64 * Number.EPSILON * opening.faceCount * (expected.inflowM3S + expected.outflowM3S);
+      requireCase(
+        profile.openingId === expected.openingId &&
+          keys.every((key) => Math.abs(profile[key] - expected[key]) <= tolerance),
+        "Native opening profile disagrees with last projection.",
+      );
+    }
+  }
+  if (s.lastStep !== null) {
+    const expected = s.lastStep.projection.finalVolumeFlow;
+    const tolerance =
+      64 * Number.EPSILON * grid.apertureFaceCount * (expected.inflowM3S + expected.outflowM3S);
+    requireCase(
+      keys.every((key) => Math.abs(total[key] - expected[key]) <= tolerance),
+      "Native aggregate opening profile disagrees with last projection.",
+    );
+  }
+  return Object.freeze({
+    elapsedS: s.elapsedS,
+    meanTemperatureK: finite(temperatureSum / grid.cellCount),
+    minTemperatureK: s.minTemperatureK,
+    maxTemperatureK: s.maxTemperatureK,
+    kineticEnergyJ: s.kineticEnergyJ,
+    ...total,
+    heightProfiles,
+    balance: s.balance,
+    balanceByOpening: s.balanceByOpening,
+    work: s.work,
+  });
+}
+
+function runAlignedCase<G extends OpenGrid, S extends FixedApertureConvectionSnapshot, Row>(
+  sim: { readonly grid: G; advanceTo(targetS: number): void; snapshot(): S },
+  h: number,
+  dt: number,
+  durationS: number,
+  observationStepS: number,
+  observeRow: (grid: G, s: S) => Row,
+) {
+  const grid = sim.grid;
+  const openingList = apertures(grid);
+  const apertureAreaM2 = openingList.reduce((sum, a) => sum + a.areaM2, 0);
+  requireCase(
+    grid.spacingM.every((value) => value === h) && apertureAreaM2 === 0.5,
     "Unexpected refinement geometry.",
   );
   const observations = [sim.snapshot()];
@@ -337,22 +441,27 @@ function runCase(h: number, dt: number, durationS: number, observationStepS: num
       shape: grid.shape,
       cellCount: grid.cellCount,
       faceCount: grid.totalFaceCount,
-      apertureFaces: grid.aperture.faceCount,
-      apertureAreaM2: grid.aperture.areaM2,
+      apertureFaces: openingList.reduce((sum, a) => sum + a.faceCount, 0),
+      apertureAreaM2,
       steps,
       maxDivergencePerS,
       maxDualDivergencePerS,
       maxTrueResidualPerS,
       maxThermalRelativeError,
       maxMechanicalErrorJ,
-      rows: observations.map((s) => observe(grid, s)),
+      rows: observations.map((s) => observeRow(grid, s)),
     }),
   };
 }
 
-type Case = ReturnType<typeof runCase>;
+type CaseSummary = { readonly h: number; readonly dt: number };
+interface ComparableCase<Summary extends CaseSummary = CaseSummary> {
+  readonly grid: OpenGrid;
+  readonly observations: readonly (Fields & { readonly elapsedS: number })[];
+  readonly summary: Summary;
+}
 
-function compare(kind: "space" | "time", support: Grid, a: Case, b: Case) {
+function compare(kind: "space" | "time", support: OpenGrid, a: ComparableCase, b: ComparableCase) {
   requireCase(a.observations.length === b.observations.length, "Mismatched observations.");
   const rows = a.observations.map((left, i) => {
     const right = b.observations[i]!;
@@ -361,8 +470,8 @@ function compare(kind: "space" | "time", support: Grid, a: Case, b: Case) {
       elapsedS: left.elapsedS,
       ...differences(
         support,
-        restrictFixedApertureFields(support, a.grid, left),
-        restrictFixedApertureFields(support, b.grid, right),
+        restrictAlignedFields(support, a.grid, left),
+        restrictAlignedFields(support, b.grid, right),
       ),
     };
   });
@@ -379,7 +488,12 @@ function ratio(numerator: number, denominator: number): number | null {
   return denominator === 0 ? null : finite(numerator / denominator);
 }
 
-export function runFixedApertureRefinement(mode: "smoke" | "full" = "full") {
+type RefinementMode = "smoke" | "full";
+
+function runPairedRefinement<Summary extends CaseSummary>(
+  mode: RefinementMode,
+  runCase: (h: number, dt: number, durationS: number, strideS: number) => ComparableCase<Summary>,
+) {
   requireCase(mode === "smoke" || mode === "full", "Unknown aperture refinement mode.");
   const meshes = mode === "full" ? [0.5, 0.25, 0.125] : [0.5, 0.25];
   const durationS = mode === "full" ? 0.5 : 1 / 32;
@@ -437,7 +551,6 @@ export function runFixedApertureRefinement(mode: "smoke" | "full" = "full") {
   return {
     mode,
     roomM: ROOM_M,
-    aperture: { widthM: 0.5, heightM: 1, sillM: 0.5, offsetM: 0, wall: "xMax" },
     initialTemperatureK: 305,
     exteriorTemperatureK: 300,
     options: OPTIONS,
@@ -448,5 +561,23 @@ export function runFixedApertureRefinement(mode: "smoke" | "full" = "full") {
     comparisons: [...spatial.flat(), ...temporal, ...nativeTemporal, ...middleSpatial],
     spatialRatios: ratios,
     temporalToSpatialRatios: contamination,
+  };
+}
+
+export function runFixedApertureRefinement(mode: RefinementMode = "full") {
+  return {
+    ...runPairedRefinement(mode, (h, dt, durationS, strideS) =>
+      runAlignedCase(createCase(h, dt, durationS), h, dt, durationS, strideS, observe),
+    ),
+    aperture: { widthM: 0.5, heightM: 1, sillM: 0.5, offsetM: 0, wall: "xMax" },
+  };
+}
+
+export function runFixedMultiApertureRefinement(mode: RefinementMode = "full") {
+  return {
+    ...runPairedRefinement(mode, (h, dt, durationS, strideS) =>
+      runAlignedCase(createMultiCase(h, dt, durationS), h, dt, durationS, strideS, observeMulti),
+    ),
+    openings: MULTI_OPENINGS.map((opening) => ({ ...opening, widthM: 0.5, heightM: 0.5 })),
   };
 }
