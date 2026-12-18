@@ -552,16 +552,25 @@ function ratio(numerator: number, denominator: number): number | null {
 
 type RefinementMode = "smoke" | "full";
 
+interface PairedRefinementSchedule {
+  readonly meshes: readonly number[];
+  readonly steps: readonly [number, number];
+  readonly durationS: number;
+  readonly observationStepS: number;
+}
+
 function runPairedRefinement<Summary extends CaseSummary>(
   mode: RefinementMode,
   runCase: (h: number, dt: number, durationS: number, strideS: number) => ComparableCase<Summary>,
+  schedule?: PairedRefinementSchedule,
 ) {
   requireCase(mode === "smoke" || mode === "full", "Unknown aperture refinement mode.");
-  const meshes = mode === "full" ? [0.5, 0.25, 0.125] : [0.5, 0.25];
-  const durationS = mode === "full" ? 0.5 : 1 / 32;
-  const observationStepS = mode === "full" ? 0.125 : 1 / 64;
+  const meshes = schedule?.meshes ?? (mode === "full" ? [0.5, 0.25, 0.125] : [0.5, 0.25]);
+  const steps = schedule?.steps ?? STEPS;
+  const durationS = schedule?.durationS ?? (mode === "full" ? 0.5 : 1 / 32);
+  const observationStepS = schedule?.observationStepS ?? (mode === "full" ? 0.125 : 1 / 64);
   const cases = meshes.flatMap((h) =>
-    STEPS.map((dt) => runCase(h, dt, durationS, observationStepS)),
+    steps.map((dt) => runCase(h, dt, durationS, observationStepS)),
   );
   const find = (h: number, dt: number) => {
     const result = cases.find((c) => c.summary.h === h && c.summary.dt === dt);
@@ -569,21 +578,24 @@ function runPairedRefinement<Summary extends CaseSummary>(
     return result;
   };
   const support = cases[0]!.grid;
-  const spatial = STEPS.map((dt) =>
+  const spatial = steps.map((dt) =>
     meshes.slice(1).map((h, i) => compare("space", support, find(meshes[i]!, dt), find(h, dt))),
   );
   const temporal = meshes.map((h) =>
-    compare("time", support, find(h, STEPS[0]), find(h, STEPS[1])),
+    compare("time", support, find(h, steps[0]), find(h, steps[1])),
   );
   const nativeTemporal = meshes
     .slice(1)
-    .map((h) => compare("time", find(h, STEPS[0]).grid, find(h, STEPS[0]), find(h, STEPS[1])));
+    .map((h) => compare("time", find(h, steps[0]).grid, find(h, steps[0]), find(h, steps[1])));
   const middleSpatial =
-    mode === "full"
-      ? STEPS.map((dt) => compare("space", find(0.25, dt).grid, find(0.25, dt), find(0.125, dt)))
+    meshes.length === 3
+      ? steps.map((dt) => {
+          const middle = find(meshes[1]!, dt);
+          return compare("space", middle.grid, middle, find(meshes[2]!, dt));
+        })
       : [];
   const ratios = spatial.map((pairs, index) => ({
-    dt: STEPS[index],
+    dt: steps[index],
     rows:
       pairs.length === 2
         ? pairs[0]!.rows.map((a, i) => ({
@@ -681,5 +693,23 @@ export function runFixedMultiApertureFinePilot(mode: RefinementMode = "full") {
       temperatureRatio: ratio(row.temperatureRmsK, fine.rows[index]!.temperatureRmsK),
       velocityRatio: ratio(row.velocityRmsMps, fine.rows[index]!.velocityRmsMps),
     })),
+  };
+}
+
+/** Same fourth-mesh geometry, with matched clocks at two smaller time steps. */
+export function runFixedMultiApertureFineTemporalPilot(mode: RefinementMode = "full") {
+  return {
+    ...runPairedRefinement(
+      mode,
+      (h, dt, durationS, strideS) =>
+        runAlignedCase(createMultiCase(h, dt, durationS), h, dt, durationS, strideS, observeMulti),
+      {
+        meshes: [0.25, 0.125, 0.0625],
+        steps: [1 / 256, 1 / 512],
+        durationS: mode === "full" ? 0.125 : 1 / 256,
+        observationStepS: mode === "full" ? 1 / 32 : 1 / 256,
+      },
+    ),
+    openings: MULTI_OPENINGS.map((opening) => ({ ...opening, widthM: 0.5, heightM: 0.5 })),
   };
 }

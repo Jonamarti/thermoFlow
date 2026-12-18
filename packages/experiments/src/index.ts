@@ -43,4 +43,5 @@ export {
   runFixedApertureRefinement,
   runFixedMultiApertureRefinement,
   runFixedMultiApertureFinePilot,
+  runFixedMultiApertureFineTemporalPilot,
 } from "./fixed-aperture-refinement.js";
