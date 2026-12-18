@@ -96,7 +96,16 @@ test("opposite one-cell apertures project globally, not separately", () => {
   assert.deepEqual(d.finalVolumeFlow, { inflowM3S: 1, outflowM3S: 1, netOutwardM3S: 0 });
   assert.equal(d.rhsMeanPerS, 2);
   assert.equal(d.iterations, 1);
-  assert.equal(d.matrixFaceVisits, 4 * g.totalFaceCount);
+  assert.equal(d.matrixFaceVisits, 2 * g.totalFaceCount);
+  assert.throws(() =>
+    projectFixedMultiApertureVelocity(g, predictor, dt, rho, {
+      maxFaceVisits: 2 * g.totalFaceCount - 1,
+    }),
+  );
+  const exactBudget = projectFixedMultiApertureVelocity(g, predictor, dt, rho, {
+    maxFaceVisits: 2 * g.totalFaceCount,
+  });
+  assert.deepEqual(exactBudget, result);
   near(d.initialKineticEnergyJ, 1.2);
   near(d.finalKineticEnergyJ, 0.6);
   near(d.correctionKineticEnergyJ, 0.6);
@@ -273,5 +282,44 @@ test("plural one-window path has exact singular numerical parity and retains val
     );
     predictor.x[0] = Number.NaN;
     assert.throws(() => op.boundaryVolumeFlowByOpening(predictor), /Nonfinite/);
+  }
+});
+
+test("fused mixed Laplacian is bitwise identical to separate gradient and divergence", () => {
+  const { building, scenario } = fixture([2, 1.2, 1.5], 0.6, [
+    ["a", "x:0:0:1200", 0, 0.6, 0.5, 1],
+    ["b", "x:2000:0:1200", 0, 0.6, 0.5, 1],
+    ["c", "y:0:0:2000", 0, 1, 0.5, 1],
+    ["d", "y:1200:0:2000", 0, 1, 0.5, 1],
+  ]);
+  const plural = createFixedMultiApertureMacOperators(
+    createFixedMultiApertureMacGrid(building, scenario),
+  );
+  const singleCase = opposite(3, ["left"]);
+  const single = createFixedApertureMacOperators(
+    createFixedApertureMacGrid(singleCase.building, singleCase.scenario),
+  );
+  for (const op of [single, plural]) {
+    const n = op.grid.cellCount;
+    for (const scalar of [
+      new Float64Array(n),
+      new Float64Array(n).fill(0.13),
+      Float64Array.from({ length: n }, (_, i) => Math.sin(i * 0.71) * 0.123),
+      Float64Array.from({ length: n }, (_, i) => (-1) ** i * 10 ** ((i % 13) - 6)),
+    ]) {
+      const before = scalar.slice();
+      const reference = op.divergence(op.gradient(scalar)).map((v) => (v === 0 ? 0 : -v));
+      assert.deepEqual(op.negativeLaplacian(scalar), reference);
+      assert.deepEqual(scalar, before);
+    }
+    for (const scalar of [
+      new Float32Array(n),
+      new Float64Array(n - 1),
+      new Float64Array(n).fill(NaN),
+      new Float64Array(n).fill(Number.MAX_VALUE),
+    ]) {
+      assert.throws(() => op.negativeLaplacian(scalar));
+      assert.throws(() => op.divergence(op.gradient(scalar)));
+    }
   }
 });

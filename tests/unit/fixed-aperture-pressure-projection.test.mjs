@@ -110,7 +110,7 @@ test("single aperture cell projects a nonzero mean RHS without removing its gaug
       near(d.pressureMeanPa, result.pressurePa[0]);
       near(result.velocity[axis][face], 0);
       assert.equal(d.iterations, 1);
-      assert.equal(d.matrixFaceVisits, 4 * g.totalFaceCount);
+      assert.equal(d.matrixFaceVisits, 2 * g.totalFaceCount);
       near(d.initialVolumeFlow.outflowM3S, 2 * g.faceAreasM2[axis]);
       near(d.finalVolumeFlow.netOutwardM3S, 0);
       near(d.initialKineticEnergyJ, 28.8);
