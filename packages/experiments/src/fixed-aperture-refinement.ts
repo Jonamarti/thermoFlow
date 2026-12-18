@@ -165,6 +165,67 @@ export function restrictFixedMultiApertureFields(
   return restrictAlignedFields(support, source, field);
 }
 
+// Fixed physical regions, independent of the source mesh. Distance is to the
+// closest point on an opening rectangle, not merely to its supporting wall.
+function apertureDistanceM(grid: OpenGrid, point: readonly number[]): number {
+  let distance = Infinity;
+  for (const opening of apertures(grid)) {
+    const normal = opening.axis === "x" ? 0 : 1;
+    const tangent = 1 - normal;
+    const coordinates = [normal, tangent, 2];
+    const starts = [opening.facePlaneIndex, opening.tangentStartIndex, opening.zStartIndex];
+    const ends = [opening.facePlaneIndex, opening.tangentEndIndex, opening.zEndIndex];
+    let squared = 0;
+    for (const [i, axis] of coordinates.entries()) {
+      const low = grid.originM[axis]! + starts[i]! * grid.spacingM[axis]!;
+      const high = grid.originM[axis]! + ends[i]! * grid.spacingM[axis]!;
+      const delta = Math.max(low - point[axis]!, 0, point[axis]! - high);
+      squared += delta ** 2;
+    }
+    distance = Math.min(distance, Math.sqrt(squared));
+  }
+  return finite(distance);
+}
+
+function regionalDifferences(support: OpenGrid, a: Fields, b: Fields) {
+  const regions = Array.from({ length: 2 }, () => ({
+    temperatureSquare: 0,
+    temperatureWeight: 0,
+    velocitySquare: 0,
+    velocityWeight: 0,
+  }));
+  const region = (point: readonly number[]) =>
+    regions[apertureDistanceM(support, point) <= 0.5 ? 0 : 1]!;
+  for (let i = 0; i < support.cellCount; i++) {
+    const row = region(support.cellCenterM(i));
+    row.temperatureSquare += support.cellVolumeM3 * (a.temperatureK[i]! - b.temperatureK[i]!) ** 2;
+    row.temperatureWeight += support.cellVolumeM3;
+  }
+  for (const axis of AXES) {
+    for (let i = 0; i < support.faceCounts[axis]; i++) {
+      const face = support.faceInfo(axis, i);
+      if (face.boundary === "solid") continue;
+      const weight = support.cellVolumeM3 * (face.boundary === "aperture" ? 0.5 : 1);
+      const row = region(face.centerM);
+      row.velocitySquare += weight * (a.velocity[axis][i]! - b.velocity[axis][i]!) ** 2;
+      row.velocityWeight += weight;
+    }
+  }
+  return regions.map((row, i) => ({
+    region: i === 0 ? "near" : "bulk",
+    temperatureWeightM3: row.temperatureWeight,
+    velocityWeightM3: row.velocityWeight,
+    temperatureSquareK2M3: finite(row.temperatureSquare),
+    velocitySquareM5S2: finite(row.velocitySquare),
+    temperatureRmsK:
+      row.temperatureWeight === 0
+        ? null
+        : finite(Math.sqrt(row.temperatureSquare / row.temperatureWeight)),
+    velocityRmsMps:
+      row.velocityWeight === 0 ? null : finite(Math.sqrt(row.velocitySquare / row.velocityWeight)),
+  }));
+}
+
 function differences(support: OpenGrid, a: Fields, b: Fields) {
   let temperatureSquare = 0;
   for (let i = 0; i < support.cellCount; i++) {
@@ -192,6 +253,7 @@ function differences(support: OpenGrid, a: Fields, b: Fields) {
     temperatureRmsK: finite(Math.sqrt(temperatureSquare / support.cellCount)),
     velocityRmsMps: finite(Math.sqrt(square / weight)),
     componentRmsMps: Object.freeze(components),
+    ...("apertures" in support ? { regions: regionalDifferences(support, a, b) } : {}),
   });
 }
 
