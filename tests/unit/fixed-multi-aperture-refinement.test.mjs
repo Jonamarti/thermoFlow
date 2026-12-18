@@ -117,10 +117,7 @@ test("regional errors partition the common-support global norm without dropping 
       }
       const sum = (key) => row.regions.reduce((total, r) => total + r[key], 0);
       near(sum("temperatureWeightM3"), 4);
-      near(
-        row.temperatureRmsK ** 2 * sum("temperatureWeightM3"),
-        sum("temperatureSquareK2M3"),
-      );
+      near(row.temperatureRmsK ** 2 * sum("temperatureWeightM3"), sum("temperatureSquareK2M3"));
       near(row.velocityRmsMps ** 2 * sum("velocityWeightM3"), sum("velocitySquareM5S2"));
     }
   }
