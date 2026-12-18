@@ -100,3 +100,25 @@ test("paired multiventilation smoke uses identical clocks and native opening led
   assert.ok(Number.isFinite(contamination.at(-1).velocityRatio));
   assert.throws(() => runFixedMultiApertureRefinement("other"), /Unknown/);
 });
+
+test("regional errors partition the common-support global norm without dropping weights", () => {
+  const result = runFixedMultiApertureRefinement("smoke");
+  for (const pair of result.comparisons) {
+    for (const row of pair.rows) {
+      assert.deepEqual(
+        row.regions.map((r) => r.region),
+        ["near", "bulk"],
+      );
+      for (const r of row.regions) {
+        assert.ok(r.temperatureWeightM3 > 0);
+        assert.ok(r.velocityWeightM3 > 0);
+        near(r.temperatureRmsK ** 2 * r.temperatureWeightM3, r.temperatureSquareK2M3);
+        near(r.velocityRmsMps ** 2 * r.velocityWeightM3, r.velocitySquareM5S2);
+      }
+      const sum = (key) => row.regions.reduce((total, r) => total + r[key], 0);
+      near(sum("temperatureWeightM3"), 4);
+      near(row.temperatureRmsK ** 2 * sum("temperatureWeightM3"), sum("temperatureSquareK2M3"));
+      near(row.velocityRmsMps ** 2 * sum("velocityWeightM3"), sum("velocitySquareM5S2"));
+    }
+  }
+});
