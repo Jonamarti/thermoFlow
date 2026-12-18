@@ -42,4 +42,5 @@ export {
   restrictFixedMultiApertureFields,
   runFixedApertureRefinement,
   runFixedMultiApertureRefinement,
+  runFixedMultiApertureFinePilot,
 } from "./fixed-aperture-refinement.js";
