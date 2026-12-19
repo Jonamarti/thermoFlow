@@ -83,7 +83,10 @@ export function summarizeOpeningRefinement(result) {
     .map(({ a, b, kind, supportH }) => {
       const first = getFinal(a);
       const second = getFinal(b);
-      requireFact(first && second && first.elapsedS === second.elapsedS, "Unpaired simulation times.");
+      requireFact(
+        first && second && first.elapsedS === second.elapsedS,
+        "Unpaired simulation times.",
+      );
       return {
         kind,
         a,

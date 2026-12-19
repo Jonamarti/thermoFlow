@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { compareNamedOpenings, groupFluxBands } from "../../scripts/summarize-opening-refinement.mjs";
+import {
+  compareNamedOpenings,
+  groupFluxBands,
+} from "../../scripts/summarize-opening-refinement.mjs";
 
 const band = (zLowM, zHighM, inflowM3S, outflowM3S) => ({
   zLowM,
@@ -24,5 +27,8 @@ test("finds vertical redistribution even when opening totals do not change", () 
   assert.equal(row.inflowDeltaM3S, 0);
   assert.equal(row.outflowDeltaM3S, 0);
   assert.equal(row.grossProfileMismatchM3S, 8);
-  assert.throws(() => compareNamedOpenings(a, [{ ...b[0], openingId: "high" }]), /matching opening/);
+  assert.throws(
+    () => compareNamedOpenings(a, [{ ...b[0], openingId: "high" }]),
+    /matching opening/,
+  );
 });
