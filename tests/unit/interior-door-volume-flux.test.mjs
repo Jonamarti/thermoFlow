@@ -7,7 +7,7 @@ import {
   sampleInteriorDoorPressureGradient,
 } from "../../dist/packages/physics/src/index.js";
 
-function fixture(active = ["ab", "bc"]) {
+function fixture(active = ["ab", "bc"], cellSizeM = 0.5) {
   const opening = (id, wallId) => ({
     id,
     wallId,
@@ -45,7 +45,7 @@ function fixture(active = ["ab", "bc"]) {
       angleRad: active.includes(id) ? Math.PI / 2 : 0,
       shutter: null,
     })),
-    mesh: { cellSizeM: 0.5 },
+    mesh: { cellSizeM },
     time: { durationS: 1, maxStepS: 0.1 },
   };
   return createFixedInteriorDoorTopology(building, scenario);
@@ -251,4 +251,92 @@ test("door gradients reject incomplete, duplicate, or non-finite room fields", (
     ...p.slice(2),
   ];
   assert.throws(() => sample(huge), /Nonfinite/);
+});
+
+test("manufactured constant-density pressure correction cancels a real shared-cell door chain", () => {
+  const g = fixture(["ab", "bc"], 1);
+  // One cell per room. AB and BC share B's one cell, not a room average.
+  assert.equal(g.interfaceAt("ab", 0).plusCellIndex, g.interfaceAt("bc", 0).minusCellIndex);
+  const u = [field("ab", 2), field("bc", -1)];
+  const dt = 0.25,
+    rho = 1.25;
+  const before = accumulateInteriorDoorVolumeFlux(g, u);
+  assert.deepEqual(
+    before.rooms.map((r) => [...r.outwardM3PerSByCell]),
+    [[2], [-3], [1], [0]],
+  );
+  const p = [
+    pressure("a", [0]),
+    pressure("b", [10]),
+    pressure("c", [5]),
+    pressure("disjoint", [0]),
+  ];
+  const grad = sampleInteriorDoorPressureGradient(g, p);
+  assert.deepEqual(
+    grad.map((r) => [...r.normalPaPerM]),
+    [[10], [-5]],
+  );
+  const corrected = grad.map((r, i) =>
+    field(r.openingId, u[i].valuesMps[0] - (dt / rho) * r.normalPaPerM[0]),
+  );
+  const after = accumulateInteriorDoorVolumeFlux(g, corrected);
+  assert(after.rooms.every((r) => r.outwardM3PerSByCell.every((q) => q === 0)));
+  const energy = (us) =>
+    us.reduce(
+      (sum, r) =>
+        sum + 0.5 * rho * g.cellSizeM * g.interfaceAt(r.openingId, 0).areaM2 * r.valuesMps[0] ** 2,
+      0,
+    );
+  assert.equal(energy(u), 3.125);
+  assert.equal(energy(corrected), 0);
+});
+
+test("room-net zero is not cell conservation: isolated face pairs need independent pressures", () => {
+  const g = fixture();
+  const u = [field("ab", 2, -1, 0, 3), field("bc", -3, 1, 2, -2)];
+  // Subtracting one room-pair mean can zero each opening's aggregate
+  // but cannot cancel counterflow in four separate pairs of local cells.
+  const roomOnly = u.map(({ openingId, valuesMps }) => {
+    const mean = valuesMps.reduce((a, b) => a + b, 0) / valuesMps.length;
+    return field(openingId, ...valuesMps.map((x) => x - mean));
+  });
+  const falseRest = accumulateInteriorDoorVolumeFlux(g, roomOnly);
+  assert(falseRest.rooms.every((r) => r.signedOutwardM3PerS === 0));
+  assert.equal(
+    Math.max(...falseRest.rooms.flatMap((r) => [...r.outwardM3PerSByCell].map(Math.abs))),
+    0.625,
+  );
+  // With only door edges there are eight disjoint two-cell pairs, despite
+  // a connected room graph A-B-C. Define analytic pressure for each edge,
+  // p_plus-p_minus = h u*/(dt/rho), with no fictitious interior coupling.
+  const h = g.cellSizeM,
+    dt = 0.25,
+    rho = 1.25,
+    cellFields = new Map(g.rooms.map((r) => [r.id, new Float64Array(r.cellCount)]));
+  const touched = new Set();
+  for (const { openingId, valuesMps } of u) {
+    const door = g.doors.find((d) => d.openingId === openingId);
+    for (const [ordinal, x] of valuesMps.entries()) {
+      const f = g.interfaceAt(openingId, ordinal);
+      for (const key of [
+        door.minusRoomId + ":" + f.minusCellIndex,
+        door.plusRoomId + ":" + f.plusCellIndex,
+      ]) {
+        assert.equal(touched.has(key), false);
+        touched.add(key);
+      }
+      cellFields.get(door.plusRoomId)[f.plusCellIndex] = (h * x) / (dt / rho);
+    }
+  }
+  assert.equal(touched.size, 16);
+  assert.equal(g.rooms.reduce((n, r) => n + r.cellCount, 0) - touched.size, 16);
+  const grad = sampleInteriorDoorPressureGradient(
+    g,
+    [...cellFields].map(([roomId, valuesPa]) => ({ roomId, valuesPa })),
+  );
+  const corrected = grad.map((r, i) =>
+    field(r.openingId, ...r.normalPaPerM.map((g, j) => u[i].valuesMps[j] - (dt / rho) * g)),
+  );
+  const final = accumulateInteriorDoorVolumeFlux(g, corrected);
+  assert(final.rooms.every((r) => r.outwardM3PerSByCell.every((x) => x === 0)));
 });
