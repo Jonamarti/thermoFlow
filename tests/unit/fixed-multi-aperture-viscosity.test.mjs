@@ -307,3 +307,46 @@ test("plural one-window path has exact singular parity and strict input validati
     assert.throws(() => op.step(field, 0), /Nonfinite/);
   }
 });
+
+test("open normal half volumes retain the curved no-slip wall error before projection", (t) => {
+  // Prescribe u_x(z)=z(H-z) over x and y, with both x walls fully open.
+  // Read only the central y column (no y-wall contribution). No advection,
+  // buoyancy or pressure. This tests the viscous stencil, not a flow solution.
+  const height = 1;
+  const rows = [];
+  for (const h of [0.25, 0.125, 0.0625]) {
+    const { building, scenario } = fixture([1, 1, height], h, [
+      ["left", "x:0:0:1000", 0, 1, 0, height],
+      ["right", "x:1000:0:1000", 0, 1, 0, height],
+    ]);
+    const grid = createFixedMultiApertureMacGrid(building, scenario);
+    const field = createFixedMultiApertureMacOperators(grid).zeroFaceField();
+    const [nx, ny, nz] = grid.shape;
+    for (let k = 0; k < nz; k++) {
+      const z = (k + 0.5) * h;
+      for (let j = 0; j < ny; j++) {
+        for (let i = 0; i <= nx; i++) field.x[grid.faceIndex("x", i, j, k)] = z * (height - z);
+      }
+    }
+    const op = createFixedMultiApertureViscosity(grid, nu, rho);
+    const dt = op.maxStableStepS / 4;
+    const result = op.step(field, dt);
+    checkLedger(result.diagnostics);
+    const y = Math.floor(ny / 2);
+    const measured = [];
+    for (const i of [0, Math.floor(nx / 2), nx]) {
+      for (let k = 0; k < nz; k++) {
+        const index = grid.faceIndex("x", i, y, k);
+        const estimate = (result.velocity.x[index] - field.x[index]) / dt;
+        // Interior exact for this quadratic. At z=0/H, the current stationary
+        // half-distance wall flux yields (u1-3*u0)/h^2 = -1.5, not -2.
+        // Match the diagnostic fingerprint, not a target for a future closure.
+        const wallRow = k === 0 || k === nz - 1;
+        near(estimate, (wallRow ? -1.5 : -2) * nu);
+        if (wallRow) measured.push(estimate);
+      }
+    }
+    rows.push({ h, wallDerivativeMps2: measured[0], exactDerivativeMps2: -2 * nu });
+  }
+  t.diagnostic(JSON.stringify({ kind: "open-viscosity-wall-curvature", rows }));
+});
