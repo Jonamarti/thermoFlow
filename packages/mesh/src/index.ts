@@ -18,3 +18,9 @@ export {
   createFixedMultiApertureMacGrid,
   type FixedMultiApertureMacGrid,
 } from "./fixed-multi-aperture-mac-grid.js";
+
+export {
+  createFixedInteriorDoorTopology,
+  type InteriorDoorRange,
+  type InteriorDoorInterface,
+} from "./fixed-interior-door-topology.js";
