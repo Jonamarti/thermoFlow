@@ -190,3 +190,8 @@ export {
   type FixedApertureWallDiffusion,
   type FixedMultiApertureWallDiffusion,
 } from "./fixed-aperture-wall-diffusion.js";
+
+export {
+  accumulateInteriorDoorVolumeFlux,
+  type InteriorDoorNormalVelocity,
+} from "./interior-door-volume-flux.js";
