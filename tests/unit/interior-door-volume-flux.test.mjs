@@ -7,6 +7,7 @@ import {
 } from "../../dist/packages/mesh/src/index.js";
 import {
   accumulateInteriorDoorVolumeFlux,
+  solveClosedInteriorCellPressure,
   sampleInteriorDoorPressureGradient,
 } from "../../dist/packages/physics/src/index.js";
 
@@ -553,4 +554,73 @@ test("full cell graph transports the manufactured pressure residual across inter
     );
   assert.equal(raw[9], 0.5);
   assert.equal(raw[16], -0.5);
+});
+
+test("bounded reference solves actual cell pressure and rejects stranded component sources", () => {
+  const mesh = createFixedInteriorCellGraph(fixture());
+  const source = Float64Array.from({ length: mesh.cellCount }, (_, i) =>
+    i < 8 && i % 2 === 0 ? -0.5 : i >= 16 && i < 24 && i % 2 === 1 ? 0.5 : 0,
+  );
+  const dt = 0.25,
+    density = 1.25;
+  const r = solveClosedInteriorCellPressure(mesh, source, dt, density);
+  assert.deepEqual(
+    r.components.map(({ referenceCell, cellCount }) => [referenceCell, cellCount]),
+    [
+      [0, 24],
+      [24, 8],
+    ],
+  );
+  assert.ok(r.components.every((c) => c.maxResidualM3PerS <= c.toleranceM3PerS));
+  for (const [i, p] of r.pressurePa.entries()) {
+    const exact = i >= 24 ? 0 : 5 * (2 * Math.floor(i / 8) + (i % 2));
+    assert.ok(Math.abs(p - exact) < 1e-11);
+  }
+  const g = ((dt / density) * mesh.faceAreaM2) / mesh.centerDistanceM;
+  for (const { axis, minusCell, plusCell } of mesh.edges()) {
+    const provisional = axis === "x" && minusCell < 24 ? 0.5 : 0;
+    assert.ok(
+      Math.abs(provisional + g * (r.pressurePa[minusCell] - r.pressurePa[plusCell])) < 1e-12,
+    );
+  }
+  const disconnected = createFixedInteriorCellGraph(fixture(["ab"]));
+  assert.throws(
+    () => solveClosedInteriorCellPressure(disconnected, source, dt, density),
+    /Unbalanced closed cell/,
+  );
+  assert.throws(() => solveClosedInteriorCellPressure(mesh, source, 0, density), /positive finite/);
+  assert.throws(() => solveClosedInteriorCellPressure(mesh, source, dt, NaN), /positive finite/);
+  assert.throws(
+    () => solveClosedInteriorCellPressure(mesh, new Float64Array(31), dt, density),
+    /source per cell/,
+  );
+  const tooLarge = createFixedInteriorCellGraph(fixture(["ab"], 0.25));
+  assert.throws(
+    () =>
+      solveClosedInteriorCellPressure(tooLarge, new Float64Array(tooLarge.cellCount), dt, density),
+    /32 cells/,
+  );
+});
+
+test("cell reference preserves exact isolated rest and fails on unrepresentable g", () => {
+  const mesh = createFixedInteriorCellGraph(fixture(["ab"], 1));
+  const idle = new Float64Array(mesh.cellCount);
+  const rest = solveClosedInteriorCellPressure(mesh, idle, 0.25, 1.25);
+  assert.deepEqual(rest.pressurePa, idle);
+  assert.deepEqual(rest.outwardM3PerS, idle);
+  assert.deepEqual(
+    rest.components.map((e) => e.referenceCell),
+    [0, 2, 3],
+  );
+  const tiny = Float64Array.of(-1e-201, 1e-201, 0, 0);
+  const small = solveClosedInteriorCellPressure(mesh, tiny, 0.25, 1.25);
+  assert.ok(Math.abs(small.pressurePa[1] / 5e-201 - 1) < 1e-12);
+  assert.throws(
+    () => solveClosedInteriorCellPressure(mesh, tiny, Number.MAX_VALUE, Number.MIN_VALUE),
+    /conductance/,
+  );
+  assert.throws(
+    () => solveClosedInteriorCellPressure(mesh, Float64Array.of(0, 0, 1, 0), 0.25, 1.25),
+    /component: 2/,
+  );
 });

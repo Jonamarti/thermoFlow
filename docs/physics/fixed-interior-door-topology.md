@@ -63,3 +63,19 @@ closed exterior add no edges. The uniform weights are cell volume h³,
 face area h², and centre separation h. Component tests include room
 interiors; a graph built only from door faces has different connectivity.
 This is geometry only, not a pressure matrix or production projection.
+
+## Bounded actual-cell projection reference (diagnostic)
+
+With fixed aligned doors, all interior cell edges and the actual shared door
+edges form one graph. For uniform density and spacing the volumetric edge
+conductance is `g = (dt/rho) A/h`. A prescribed outward correction source
+`s` is solved as `Lp = s`, where each edge has positive response
+`g*(p_minus-p_plus)` along the stored orientation; add that response to
+the provisional face volume rate, choosing `s` as minus its outward
+divergence. In the closed case, each connected cell component requires zero
+net prescribed source and a separate gauge (its lowest global cell index).
+The dense diagnostic allows at most 32 actual cells in total. It checks all
+rows of the ungrounded residual, including each gauge cell. It rejects a
+component with stranded source after closing a door even when the building
+sum is zero. This is a manufactured verification oracle, not the live MAC
+projection, moving-door handling, or a calibrated model of door flow.
