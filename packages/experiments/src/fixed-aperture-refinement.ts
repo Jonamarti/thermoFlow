@@ -359,7 +359,12 @@ const MULTI_OPENINGS = [
   { id: "high", wallId: "x:2000:0:1000", offsetM: 0, sillM: 1.5 },
 ] as const;
 
-function createMultiCase(h: number, dt: number, durationS: number) {
+function createMultiCase(
+  h: number,
+  dt: number,
+  durationS: number,
+  viscosityM2S: number = OPTIONS.viscosityM2S,
+) {
   const building = {
     schemaVersion: 1,
     id: "aligned-multi-aperture-refinement",
@@ -391,7 +396,10 @@ function createMultiCase(h: number, dt: number, durationS: number) {
     mesh: { cellSizeM: h },
     time: { durationS, maxStepS: dt },
   };
-  const sim = new FixedMultiApertureConvectionSimulation(building, scenario, OPTIONS);
+  const sim = new FixedMultiApertureConvectionSimulation(building, scenario, {
+    ...OPTIONS,
+    viscosityM2S,
+  });
   requireCase(
     sim.grid.apertures.length === 2 && sim.grid.apertures.every((a) => a.areaM2 === 0.25),
     "Unexpected multi-opening refinement geometry.",
@@ -682,4 +690,28 @@ export function runFixedMultiApertureFinePilot(mode: RefinementMode = "full") {
       velocityRatio: ratio(row.velocityRmsMps, fine.rows[index]!.velocityRmsMps),
     })),
   };
+}
+
+// Bounded attribution experiment. Changing viscosity changes the physics;
+// neither arm validates the solver or proposes a production coefficient.
+export function runFixedMultiApertureViscosityAblation(mode: RefinementMode = "full") {
+  requireCase(mode === "smoke" || mode === "full", "Unknown viscosity ablation mode.");
+  const dt = 1 / 256;
+  const durationS = mode === "full" ? 1 / 32 : dt;
+  const meshes = mode === "full" ? [0.25, 0.125, 0.0625] : [0.25];
+  const arms = [OPTIONS.viscosityM2S, 0.025, 0].map((viscosityM2S) => ({
+    viscosityM2S,
+    cases: meshes.map(
+      (h) =>
+        runAlignedCase(
+          createMultiCase(h, dt, durationS, viscosityM2S),
+          h,
+          dt,
+          durationS,
+          durationS,
+          observeMulti,
+        ).summary,
+    ),
+  }));
+  return { mode, dt, durationS, roomM: ROOM_M, options: OPTIONS, openings: MULTI_OPENINGS, arms };
 }

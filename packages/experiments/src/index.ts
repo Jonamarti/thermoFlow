@@ -43,4 +43,5 @@ export {
   runFixedApertureRefinement,
   runFixedMultiApertureRefinement,
   runFixedMultiApertureFinePilot,
+  runFixedMultiApertureViscosityAblation,
 } from "./fixed-aperture-refinement.js";

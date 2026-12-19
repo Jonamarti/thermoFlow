@@ -27,3 +27,16 @@ After #109, retain the original six-case experiment unchanged. Add a separate sh
 Compare .25→.125 and .125→.0625 on .25 m support; also report the latter on .125 m support. Include the regional weighted norms, native per-window profiles, thermal/mechanical budgets and pressure work. Spatial ratios are diagnostics, not gates. This pilot covers the early transient only: it does not resolve the late reversal at .375–.5 s or separate temporal error at the fourth spacing. Decide whether to extend the duration and halve dt after measuring actual cost and stability. Do not extrapolate physical accuracy from these synthetic coefficients.
 
 Run npm ci, npm run build, then node scripts/fixed-multi-aperture-fine-pilot.mjs full. Bounded separate workflow stores a JSON report with git SHA, host, timing, all cases and comparisons. No expensive pilot triggered by unrelated PRs.
+
+## Short viscosity attribution control (#90)
+
+After `npm run build`, run
+`node scripts/fixed-multi-aperture-viscosity-ablation.mjs smoke` (one mesh,
+one physical step per arm), or explicitly request `full` (25, 12.5 and
+6.25 cm, eight steps per arm to 1/32 s). The fixed geometry, thermal start and
+all other coefficients match the prior transient experiment. This changes
+only kinematic viscosity to 0.05, 0.025 and 0 m²/s; the JSON includes native
+height bands and balances. Use equal physical band support when comparing
+meshes. This is a bounded sensitivity experiment, not a way to tune the
+normal viscosity or to validate zero viscosity. No workflow requests the
+full mode automatically.
