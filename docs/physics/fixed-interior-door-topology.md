@@ -52,3 +52,14 @@ per connected component changes neither face sample nor this identity.
 The discrete identity checks orientation and cell pairing, not aperture
 calibration, the within-room operator, cut cells, velocity projection or
 predictive pressure accuracy.
+
+## Full-cell connectivity diagnostic
+
+Each room occupies a disjoint range of global cell indices, using
+x-fastest order within that range. The graph streams each internal face
+once along the positive x, y or z direction, and adds a shared face only
+for each actual open door sample. Closed walls, touching corners and the
+closed exterior add no edges. The uniform weights are cell volume h³,
+face area h², and centre separation h. Component tests include room
+interiors; a graph built only from door faces has different connectivity.
+This is geometry only, not a pressure matrix or production projection.

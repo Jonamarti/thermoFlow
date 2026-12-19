@@ -24,3 +24,5 @@ export {
   type InteriorDoorRange,
   type InteriorDoorInterface,
 } from "./fixed-interior-door-topology.js";
+
+export { createFixedInteriorCellGraph } from "./fixed-interior-cell-graph.js";
