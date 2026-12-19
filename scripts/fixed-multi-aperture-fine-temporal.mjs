@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { arch, cpus, platform, release } from "node:os";
 import { performance } from "node:perf_hooks";
 import { runFixedMultiApertureFineTemporalPilot } from "../dist/packages/experiments/src/index.js";
+import { summarizeOpeningRefinement } from "./summarize-opening-refinement.mjs";
 
 const mode = process.argv[2] ?? "full";
 if (process.argv.length > 3 || !["smoke", "full"].includes(mode)) {
@@ -12,8 +13,10 @@ if (sha !== "local" && !/^[0-9a-f]{40}$/.test(sha)) throw new Error("Invalid exp
 const start = performance.now();
 const result = runFixedMultiApertureFineTemporalPilot(mode);
 const wallSeconds = (performance.now() - start) / 1000;
+const openingRefinement = summarizeOpeningRefinement(result);
 const report = {
   ...result,
+  openingRefinement,
   sha,
   node: process.version,
   host: {
@@ -34,6 +37,7 @@ console.log(
     mode,
     cases: result.cases.map(({ rows, ...c }) => ({ ...c, final: rows.at(-1) })),
     comparisons: result.comparisons.map(({ rows, ...c }) => ({ ...c, final: rows.at(-1) })),
+    openingRefinement,
     spatialRatios: result.spatialRatios,
     temporalToSpatialRatios: result.temporalToSpatialRatios,
     wallSeconds,
