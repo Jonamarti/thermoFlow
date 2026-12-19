@@ -2,7 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { scenarioBuildingKey } from "../../dist/packages/domain/src/index.js";
 import { createFixedInteriorDoorTopology } from "../../dist/packages/mesh/src/index.js";
-import { createInteriorRoomPressureGraph } from "../../dist/packages/physics/src/index.js";
+import {
+  createInteriorRoomPressureGraph,
+  solveClosedInteriorRoomPressure,
+} from "../../dist/packages/physics/src/index.js";
 
 const field = (...values) => values.map((value, i) => ({ roomId: "abcde"[i], value }));
 const valuesOf = (array) => array.map(({ value }) => value);
@@ -128,4 +131,69 @@ test("rejects incomplete or duplicate pressure fields and invalid conductances w
     copy = structuredClone(base);
   graph.normalizePressure(base);
   assert.deepEqual(base, copy);
+});
+
+test("grounded solve recovers independent manufactured pressures and both directions of flow", () => {
+  const graph = createInteriorRoomPressureGraph(topology(), standard);
+  const near = (a, b) => assert.ok(Math.abs(a - b) <= 1e-12, [a, b].join(" != "));
+  for (const sign of [1, -1]) {
+    const source = field(4 * sign, 0, -4 * sign, -8 * sign, 8 * sign).reverse();
+    const before = structuredClone(source);
+    const result = solveClosedInteriorRoomPressure(graph, source);
+    assert.deepEqual(
+      result.pressurePa.map((x) => x.roomId),
+      ["a", "b", "c", "d", "e"],
+    );
+    assert.equal(result.pressurePa[0].value, 0);
+    assert.equal(result.pressurePa[3].value, 0);
+    valuesOf(result.pressurePa).forEach((value, i) => near(value, sign * [0, -2, -3, 0, 1][i]));
+    result.response.fluxes.forEach((value, i) => near(value.lowToHighM3PerS, sign * [4, 4, -8][i]));
+    result.response.rooms.forEach((value, i) => near(value.value, sign * [4, 0, -4, -8, 8][i]));
+    near(result.response.quadraticPowerW, 20);
+    assert.ok(result.residuals.every((x) => x.maxResidualM3PerS <= x.toleranceM3PerS));
+    assert.deepEqual(source, before);
+  }
+});
+
+test("disconnected source compatibility precedes inversion; rest and an isolated room are exact", () => {
+  const graph = createInteriorRoomPressureGraph(topology(["ab", "de"]), [g("ab", 2), g("de", 8)]);
+  const rest = solveClosedInteriorRoomPressure(graph, field(0, 0, 0, 0, 0));
+  assert.deepEqual(valuesOf(rest.pressurePa), [0, 0, 0, 0, 0]);
+  assert.deepEqual(
+    rest.residuals.map((r) => r.maxResidualM3PerS),
+    [0, 0, 0],
+  );
+  assert.throws(
+    () => solveClosedInteriorRoomPressure(graph, field(1, 0, 0, -1, 0)),
+    /component: a/,
+  );
+  assert.throws(
+    () => solveClosedInteriorRoomPressure(graph, field(0, 0, 1e-12, 0, 0)),
+    /component: c/,
+  );
+  const paired = solveClosedInteriorRoomPressure(graph, field(2, -2, 0, 0, 0));
+  assert.equal(paired.pressurePa[2].value, 0);
+  assert.equal(paired.response.fluxes[1].lowToHighM3PerS, 0);
+});
+
+test("a tiny but representable component solves without false cross-component flux", () => {
+  const graph = createInteriorRoomPressureGraph(topology(["ab", "de"]), [
+    g("ab", 1e-180),
+    g("de", 8),
+  ]);
+  const solved = solveClosedInteriorRoomPressure(graph, field(1e-180, -1e-180, 0, 8, -8));
+  assert.deepEqual(valuesOf(solved.pressurePa), [0, -1, 0, 0, -1]);
+  assert.deepEqual(
+    solved.response.fluxes.map((x) => x.lowToHighM3PerS),
+    [1e-180, 8],
+  );
+  const bad = createInteriorRoomPressureGraph(topology(), [
+    g("ab", 1e-320),
+    g("bc", 1e300),
+    g("de", 8),
+  ]);
+  assert.throws(
+    () => solveClosedInteriorRoomPressure(bad, field(1, 0, -1, 0, 0)),
+    /Unrepresentable|Unresolved/,
+  );
 });

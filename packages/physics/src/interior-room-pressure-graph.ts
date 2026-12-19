@@ -122,3 +122,93 @@ export function createInteriorRoomPressureGraph(
     },
   });
 }
+
+/** Dense Float64 oracle for small sealed room components. Not used by the
+ * spatial or transient solver. Reject an unrepresentable or unresolved solve. */
+export function solveClosedInteriorRoomPressure(
+  graph: ReturnType<typeof createInteriorRoomPressureGraph>,
+  sourceM3PerS: readonly RoomValue[],
+) {
+  const compatibility = graph.validateClosedSource(sourceM3PerS);
+  const source = new Map(sourceM3PerS.map(({ roomId, value }) => [roomId, value]));
+  const pressure = new Map<string, number>();
+  for (const { roomIds, referenceRoomId } of graph.references) {
+    if (roomIds.length > 32)
+      throw new RangeError("Dense reference supports at most 32 rooms per component.");
+    pressure.set(referenceRoomId, 0);
+    const free = roomIds.filter((id) => id !== referenceRoomId);
+    if (free.every((id) => source.get(id) === 0)) {
+      for (const id of free) pressure.set(id, 0);
+      continue;
+    }
+    const indices = new Map(free.map((id, i) => [id, i]));
+    const all = new Set(roomIds);
+    const edges = graph.edges.filter((edge) => all.has(edge.minusRoomId));
+    const scale = Math.max(...edges.map((edge) => edge.conductanceM3PerSPa));
+    const a = free.map(() => new Float64Array(free.length));
+    for (const edge of edges) {
+      const i = indices.get(edge.minusRoomId);
+      const j = indices.get(edge.plusRoomId);
+      const g = edge.conductanceM3PerSPa / scale;
+      if (!(g > 0)) throw new RangeError("Unrepresentable scaled interior conductance.");
+      if (i !== undefined) a[i]![i]! += g;
+      if (j !== undefined) a[j]![j]! += g;
+      if (i !== undefined && j !== undefined) {
+        a[i]![j]! -= g;
+        a[j]![i]! -= g;
+      }
+    }
+    const b = free.map((id) => finite(source.get(id)! / scale));
+    const solved = solveGroundedCholesky(a, b);
+    for (const [i, id] of free.entries()) pressure.set(id, solved[i]!);
+  }
+  const pressurePa = Object.freeze(
+    [...pressure]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([roomId, value]) => Object.freeze({ roomId, value })),
+  );
+  const response = graph.pressureResponse(pressurePa);
+  const actual = new Map(response.rooms.map(({ roomId, value }) => [roomId, value]));
+  const residuals = graph.references.map(({ roomIds, referenceRoomId }, index) => {
+    let sourceMax = 0;
+    let residualMax = 0;
+    for (const id of roomIds) {
+      sourceMax = Math.max(sourceMax, Math.abs(source.get(id)!));
+      residualMax = Math.max(residualMax, Math.abs(finite(actual.get(id)! - source.get(id)!)));
+    }
+    // Validate the full ungrounded operator, including the reference row.
+    const tolerance =
+      64 * roomIds.length * Number.EPSILON * sourceMax + compatibility[index]!.toleranceM3PerS;
+    if (residualMax > tolerance)
+      throw new RangeError("Unresolved interior pressure residual: " + referenceRoomId);
+    return Object.freeze({
+      referenceRoomId,
+      maxResidualM3PerS: residualMax,
+      toleranceM3PerS: tolerance,
+    });
+  });
+  return Object.freeze({ pressurePa, response, residuals: Object.freeze(residuals) });
+}
+
+function solveGroundedCholesky(a: Float64Array[], b: number[]): number[] {
+  const n = b.length;
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j <= i; j++) {
+      let value = a[i]![j]!;
+      for (let k = 0; k < j; k++) value -= a[i]![k]! * a[j]![k]!;
+      if (i === j && !(value > 0))
+        throw new RangeError("Unresolved grounded interior pressure pivot.");
+      a[i]![j] = finite(i === j ? Math.sqrt(value) : value / a[j]![j]!);
+    }
+  }
+  const x = b.slice();
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < i; j++) x[i]! -= a[i]![j]! * x[j]!;
+    x[i] = finite(x[i]! / a[i]![i]!);
+  }
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = i + 1; j < n; j++) x[i]! -= a[j]![i]! * x[j]!;
+    x[i] = finite(x[i]! / a[i]![i]!);
+  }
+  return x;
+}
