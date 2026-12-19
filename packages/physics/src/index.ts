@@ -205,3 +205,5 @@ export {
   type InteriorRoomCellPressure,
   sampleInteriorDoorPressureGradient,
 } from "./interior-door-pressure-gradient.js";
+
+export { solveClosedInteriorCellPressure } from "./interior-cell-pressure-reference.js";
