@@ -323,3 +323,62 @@ test("fused mixed Laplacian is bitwise identical to separate gradient and diverg
     }
   }
 });
+
+test("pressure recovers equal translated throughflow at the floor, middle and ceiling", () => {
+  // Same imposed-area transport and independent pressure stencil. Translating
+  // the opening does not require either a different area or a different flux.
+  // This is a linear projection control, not a no-slip momentum solution.
+  const extent = 1.5;
+  const openingHeight = 0.5;
+  const speed = 0.2;
+  for (const h of [0.5, 0.25]) {
+    for (const sill of [0, 0.5, 1]) {
+      const { building, scenario } = fixture([1, 1, extent], h, [
+        ["left", "x:0:0:1000", 0, 1, sill, openingHeight],
+        ["right", "x:1000:0:1000", 0, 1, sill, openingHeight],
+      ]);
+      const g = createFixedMultiApertureMacGrid(building, scenario);
+      const op = createFixedMultiApertureMacOperators(g);
+      const q = Float64Array.from({ length: g.cellCount }, (_, index) => {
+        const [i, j, k] = g.cellCoordinates(index);
+        return (i + 1) * 0.0625 + (j + 1) * 0.03125 - (k + 1) * 0.015625;
+      });
+      const inBand = (k) => (k + 0.5) * h >= sill && (k + 0.5) * h < sill + openingHeight;
+      const predictor = op.zeroFaceField();
+      const exact = op.zeroFaceField();
+      for (let k = 0; k < g.shape[2]; k++) {
+        if (!inBand(k)) continue;
+        for (let j = 0; j < g.shape[1]; j++) {
+          for (let i = 0; i <= g.shape[0]; i++) {
+            exact.x[g.faceIndex("x", i, j, k)] = speed;
+          }
+        }
+      }
+      for (const axis of axes) {
+        for (let i = 0; i < g.faceCounts[axis]; i++) {
+          const { minusCell: m, plusCell: p } = g.faceInfo(axis, i);
+          let gradient = 0;
+          if (m !== null && p !== null) {
+            gradient = (q[p] - q[m]) / h;
+          } else if (axis === "x" && inBand(g.cellCoordinates(m ?? p)[2])) {
+            gradient = ((m === null ? 1 : -1) * q[m ?? p]) / (h / 2);
+          }
+          predictor[axis][i] = exact[axis][i] + gradient;
+        }
+      }
+      const result = projectFixedMultiApertureVelocity(g, predictor, dt, rho, {
+        absoluteToleranceCapPerS: 5e-11,
+      });
+      for (const [i, potential] of result.correctionPotentialM2S.entries()) near(potential, q[i]);
+      for (const axis of axes) {
+        for (const [i, velocity] of result.velocity[axis].entries()) near(velocity, exact[axis][i]);
+      }
+      const d = result.diagnostics;
+      near(d.finalVolumeFlowByOpening[0].netOutwardM3S, -speed * openingHeight);
+      near(d.finalVolumeFlowByOpening[1].netOutwardM3S, speed * openingHeight);
+      near(d.finalVolumeFlow.netOutwardM3S, 0);
+      near(d.energyIdentityErrorJ, 0);
+      assert.ok(d.finalMaxDivergencePerS <= d.tolerancePerS);
+    }
+  }
+});
