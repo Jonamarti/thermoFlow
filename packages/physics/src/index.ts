@@ -200,3 +200,8 @@ export {
   createInteriorRoomPressureGraph,
   solveClosedInteriorRoomPressure,
 } from "./interior-room-pressure-graph.js";
+
+export {
+  type InteriorRoomCellPressure,
+  sampleInteriorDoorPressureGradient,
+} from "./interior-door-pressure-gradient.js";
