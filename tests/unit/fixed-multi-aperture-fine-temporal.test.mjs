@@ -59,7 +59,8 @@ test("fourth-mesh paired time sensitivity uses six cases and matched physical su
         c.a.dt === steps[1],
     );
     const temporal = result.comparisons.filter(
-      (c) => c.kind === "time" && c.supportH === pair.supportH && [pair.aH, pair.bH].includes(c.a.h),
+      (c) =>
+        c.kind === "time" && c.supportH === pair.supportH && [pair.aH, pair.bH].includes(c.a.h),
     );
     assert.equal(temporal.length, 2);
     for (const [key, rms] of [
