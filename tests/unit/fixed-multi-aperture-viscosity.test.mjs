@@ -10,6 +10,7 @@ import {
   createFixedMultiApertureMacOperators,
   createFixedApertureViscosity,
   createFixedMultiApertureViscosity,
+  projectFixedMultiApertureVelocity,
 } from "../../dist/packages/physics/src/index.js";
 
 const axes = ["x", "y", "z"];
@@ -349,4 +350,53 @@ test("open normal half volumes retain the curved no-slip wall error before proje
     rows.push({ h, wallDerivativeMps2: measured[0], exactDerivativeMps2: -2 * nu });
   }
   t.diagnostic(JSON.stringify({ kind: "open-viscosity-wall-curvature", rows }));
+});
+
+test("partial opening junction: isolate the viscous change to equal prescribed throughflow", (t) => {
+  const openingHeight = 0.5;
+  const dt = 0.001;
+  const rows = [];
+  for (const h of [0.25, 0.125]) {
+    const changes = [];
+    for (const sill of [0, 0.5, 1]) {
+      const { building, scenario } = fixture([1, 1, 1.5], h, [
+        ["left", "x:0:0:1000", 0, 1, sill, openingHeight],
+        ["right", "x:1000:0:1000", 0, 1, sill, openingHeight],
+      ]);
+      const grid = createFixedMultiApertureMacGrid(building, scenario);
+      const field = createFixedMultiApertureMacOperators(grid).zeroFaceField();
+      const [nx, ny, nz] = grid.shape;
+      let supplied = 0;
+      for (let k = 0; k < nz; k++) {
+        const heightInOpening = (k + 0.5) * h - sill;
+        if (heightInOpening <= 0 || heightInOpening >= openingHeight) continue;
+        for (let j = 0; j < ny; j++) {
+          const y = (j + 0.5) * h;
+          const speed = 16 * y * (1 - y) * heightInOpening * (openingHeight - heightInOpening);
+          supplied += speed * h * h;
+          for (let i = 0; i <= nx; i++) field.x[grid.faceIndex("x", i, j, k)] = speed;
+        }
+      }
+      const projected = (input) =>
+        projectFixedMultiApertureVelocity(grid, input, dt, rho, {
+          absoluteToleranceCapPerS: 5e-11,
+        });
+      const base = projected(field);
+      const op = createFixedMultiApertureViscosity(grid, nu, rho);
+      const viscous = op.step(field, dt);
+      const coupled = projected(viscous.velocity);
+      checkLedger(viscous.diagnostics);
+      near(base.diagnostics.finalVolumeFlow.inflowM3S, supplied);
+      near(base.diagnostics.finalVolumeFlow.outflowM3S, supplied);
+      near(base.diagnostics.finalVolumeFlow.netOutwardM3S, 0);
+      near(coupled.diagnostics.finalVolumeFlow.netOutwardM3S, 0);
+      assert.ok(coupled.diagnostics.finalMaxDivergencePerS <= coupled.diagnostics.tolerancePerS);
+      assert.ok(coupled.diagnostics.finalKineticEnergyJ < base.diagnostics.finalKineticEnergyJ);
+      changes.push(coupled.diagnostics.finalVolumeFlow.inflowM3S - supplied);
+    }
+    // Floor/ceiling under reflection; there is no buoyancy, wind or temperature gradient.
+    near(changes[0], changes[2]);
+    rows.push({ h, dt, edgeDeltaM3S: changes[0], centerDeltaM3S: changes[1] });
+  }
+  t.diagnostic(JSON.stringify({ kind: "partial-aperture-viscous-junction", rows }));
 });
