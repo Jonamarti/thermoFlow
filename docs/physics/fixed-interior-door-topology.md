@@ -38,3 +38,17 @@ Zero source has exact zero flux. Manufactured series and disconnected
 cases check flow direction, conservation, and pressure work. The bounded
 reference is not a MAC pressure projection, boundary-face pressure, a
 door calibration, or part of the simulator's runtime.
+
+## Interface pressure-gradient diagnostic
+
+For aligned full cells of width `h`, the two adjacent centres are
+separated by `h` along the positive face normal. The shared sample is
+`Gp = (p_plus - p_minus) / h` in Pa/m, paired with the existing signed flux
+`q = A u`. On the cell side, door-only divergence is the outward cell
+sum divided by `V = h³`. On the face side the work weight is `A h`.
+Thus the cell and face work sums have opposite sign:
+`Σ V p (D u) = −Σ A h u (G p)` (W). A constant offset
+per connected component changes neither face sample nor this identity.
+The discrete identity checks orientation and cell pairing, not aperture
+calibration, the within-room operator, cut cells, velocity projection or
+predictive pressure accuracy.

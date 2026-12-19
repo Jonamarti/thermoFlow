@@ -2,7 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { scenarioBuildingKey } from "../../dist/packages/domain/src/index.js";
 import { createFixedInteriorDoorTopology } from "../../dist/packages/mesh/src/index.js";
-import { accumulateInteriorDoorVolumeFlux } from "../../dist/packages/physics/src/index.js";
+import {
+  accumulateInteriorDoorVolumeFlux,
+  sampleInteriorDoorPressureGradient,
+} from "../../dist/packages/physics/src/index.js";
 
 function fixture(active = ["ab", "bc"]) {
   const opening = (id, wallId) => ({
@@ -156,4 +159,96 @@ test("closed doors or zero velocity mean no exchange; reject ambiguous ownership
     /Nonfinite/,
   );
   assert.deepEqual([...ones.valuesMps], [1, 1, 1, 1]);
+});
+
+const pressure = (roomId, values) => ({ roomId, valuesPa: Float64Array.from(values) });
+
+test("shared face has an independently known pressure-gradient sign and cell pairing", () => {
+  const g = fixture(["ab"]);
+  const a = pressure("a", [10, 2, 10, 3, 10, 4, 10, 5]);
+  const b = pressure("b", [3, 10, 1, 10, 4, 10, 9, 10]);
+  const unused = [pressure("c", Array(8).fill(-7)), pressure("disjoint", Array(8).fill(20))];
+  const fields = [b, ...unused, a];
+  const before = structuredClone(fields);
+  const x = sampleInteriorDoorPressureGradient(g, fields);
+  assert.deepEqual([...x[0].normalPaPerM], [2, -4, 0, 8]);
+  assert.equal(x[0].openingId, "ab");
+  assert.deepEqual(fields, before);
+  assert.deepEqual(x, sampleInteriorDoorPressureGradient(g, fields.toReversed()));
+  assert.notStrictEqual(
+    x[0].normalPaPerM,
+    sampleInteriorDoorPressureGradient(g, fields)[0].normalPaPerM,
+  );
+  assert.deepEqual(sampleInteriorDoorPressureGradient(fixture([]), fields), []);
+});
+
+test("shared door operators are negative adjoints in volume-weighted pressure work", () => {
+  const g = fixture();
+  const ids = ["a", "b", "c", "disjoint"];
+  const fields = ids.map((id, i) =>
+    pressure(
+      id,
+      Array.from({ length: 8 }, (_, j) => i - (j * j) / 2),
+    ),
+  );
+  const u = [field("ab", 2, -1, 0, 3), field("bc", -3, 1, 2, -2)];
+  const vCellM3 = g.cellSizeM ** 3;
+  const grad = sampleInteriorDoorPressureGradient(g, fields);
+  const flux = accumulateInteriorDoorVolumeFlux(g, u);
+  const cellWorkW = flux.rooms.reduce(
+    (work, r, i) =>
+      work +
+      r.outwardM3PerSByCell.reduce(
+        (sum, q, j) => sum + vCellM3 * fields[i].valuesPa[j] * (q / vCellM3),
+        0,
+      ),
+    0,
+  );
+  const faceWorkW = grad.reduce(
+    (work, r, i) =>
+      work +
+      r.normalPaPerM.reduce(
+        (sum, dpdx, f) =>
+          sum + g.interfaceAt(r.openingId, f).areaM2 * g.cellSizeM * u[i].valuesMps[f] * dpdx,
+        0,
+      ),
+    0,
+  );
+  assert.notEqual(cellWorkW, 0);
+  assert.equal(cellWorkW, -faceWorkW);
+  assert.equal(cellWorkW, -4.25);
+  const offset = fields.map(({ roomId, valuesPa }) =>
+    pressure(
+      roomId,
+      valuesPa.map((p) => p + (roomId === "disjoint" ? -400 : 100)),
+    ),
+  );
+  assert.deepEqual(sampleInteriorDoorPressureGradient(g, offset), grad);
+  const constant = ids.map((id) => pressure(id, Array(8).fill(id === "disjoint" ? 11 : 300)));
+  assert(
+    sampleInteriorDoorPressureGradient(g, constant).every((r) =>
+      r.normalPaPerM.every((x) => x === 0),
+    ),
+  );
+});
+
+test("door gradients reject incomplete, duplicate, or non-finite room fields", () => {
+  const g = fixture();
+  const ids = ["a", "b", "c", "disjoint"];
+  const p = ids.map((id) => pressure(id, Array(8).fill(0)));
+  const sample = (f) => sampleInteriorDoorPressureGradient(g, f);
+  assert.throws(() => sample(p.slice(1)), /Missing/);
+  assert.throws(() => sample([p[0], ...p]), /ownership/);
+  for (const invalid of [
+    pressure("unknown", Array(8).fill(0)),
+    pressure("a", [0]),
+    pressure("a", [0, 0, 0, 0, 0, 0, 0, NaN]),
+  ])
+    assert.throws(() => sample([invalid, ...p.slice(1)]), /length|Nonfinite/);
+  const huge = [
+    pressure("a", Array(8).fill(-Number.MAX_VALUE)),
+    pressure("b", Array(8).fill(Number.MAX_VALUE)),
+    ...p.slice(2),
+  ];
+  assert.throws(() => sample(huge), /Nonfinite/);
 });
