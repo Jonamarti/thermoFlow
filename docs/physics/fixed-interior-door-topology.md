@@ -11,3 +11,17 @@ The next operator must use one shared signed flux per interface and apply it wit
 ## Interface volume-flux diagnostic
 
 For prescribed normal velocity (u) on a shared door face, the oriented volume rate is (q=A u), positive low-to-high. The low room's boundary contribution in its adjacent cell is (+q) **outward**, and the high room's is (-q). These cancel on every face before roundoff in the later per-room reductions. Gross flow in each direction is reported separately from net flow; two-way flow must not vanish just because its net is zero. Closed edges have no velocity field and connected components have no net door volume source. The pure diagnostic emits only contributions (m³/s per cell), not complete divergence, mass at varying density or a closure for pressure/heat.
+
+## Closed room-graph reference
+
+The room-level diagnostic accepts explicit positive conductances (G) in
+m³/(s Pa), supplied by the test. They are **not** calibrated or derived as
+door physics. Each open edge contributes (q=G(p_{-}-p_{+})) once with
+opposite outward signs. The resulting graph Laplacian is symmetric and
+(p^TLp=sum G(p_{-}-p_{+})^2); a constant pressure in each connected
+component produces no edge flux. One reproducibly chosen room per closed
+component fixes its reference. A zero sum of all sources is insufficient
+if any disconnected closed component has its own nonzero net source.
+The validator allows Float64 summation roundoff only and does not subtract
+a residual. There is no linear solver, pressure projection, pressure at a
+boundary face, or coupling to the MAC volume-flux diagnostic in this stage.
