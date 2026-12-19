@@ -468,3 +468,89 @@ test("cell components merge only across real open door faces", () => {
     ],
   );
 });
+test("full cell graph transports the manufactured pressure residual across interior and door faces", () => {
+  const mesh = createFixedInteriorCellGraph(fixture());
+  const h = mesh.centerDistanceM,
+    dt = 0.25,
+    rho = 1.25;
+  const g = ((dt / rho) * mesh.faceAreaM2) / h;
+  const p = Float64Array.from({ length: mesh.cellCount }, (_, i) =>
+    i >= 24 ? 500 : 5 * (2 * Math.floor(i / 8) + (i % 2)),
+  );
+  const response = (field) => {
+    const outward = new Float64Array(mesh.cellCount);
+    let workW = 0;
+    for (const { minusCell, plusCell } of mesh.edges()) {
+      const dp = field[minusCell] - field[plusCell],
+        q = g * dp;
+      outward[minusCell] += q;
+      outward[plusCell] -= q;
+      workW += dp * q;
+    }
+    return { outward, workW };
+  };
+  const expected = [
+    -0.5,
+    0,
+    -0.5,
+    0,
+    -0.5,
+    0,
+    -0.5,
+    0,
+    ...Array(8).fill(0),
+    0,
+    0.5,
+    0,
+    0.5,
+    0,
+    0.5,
+    0,
+    0.5,
+    ...Array(8).fill(0),
+  ];
+  const result = response(p);
+  assert.deepEqual([...result.outward], expected);
+  assert.equal(result.workW, 50);
+  assert.equal(
+    [...p].reduce((n, x, i) => n + x * result.outward[i], 0),
+    50,
+  );
+  assert.deepEqual(result, response(p.map((x, i) => x + (i >= 24 ? -777 : 63))));
+  const q = Float64Array.from(p, (_, i) => ((i * i) % 17) - 6);
+  assert.ok(
+    Math.abs(
+      [...p].reduce((n, x, i) => n + x * response(q).outward[i], 0) -
+        [...q].reduce((n, x, i) => n + x * result.outward[i], 0),
+    ) < 1e-12,
+  );
+  const corrected = new Float64Array(mesh.cellCount);
+  let edgeMax = 0;
+  for (const e of mesh.edges()) {
+    const provisional = e.axis === "x" && e.minusCell < 24 ? 2 : 0;
+    const u = provisional + ((dt / rho) * (p[e.minusCell] - p[e.plusCell])) / h;
+    edgeMax = Math.max(edgeMax, Math.abs(u));
+    corrected[e.minusCell] += mesh.faceAreaM2 * u;
+    corrected[e.plusCell] -= mesh.faceAreaM2 * u;
+  }
+  assert.equal(edgeMax, 0);
+  assert.ok(corrected.every((x) => x === 0));
+  const disconnected = createFixedInteriorCellGraph(fixture(["ab"]));
+  const raw = new Float64Array(mesh.cellCount);
+  for (const { minusCell, plusCell } of disconnected.edges()) {
+    const q = g * (p[minusCell] - p[plusCell]);
+    raw[minusCell] += q;
+    raw[plusCell] -= q;
+  }
+  for (const [a, b] of [
+    [0, 16],
+    [16, 24],
+    [24, 32],
+  ])
+    assert.equal(
+      raw.slice(a, b).reduce((s, x) => s + x, 0),
+      0,
+    );
+  assert.equal(raw[9], 0.5);
+  assert.equal(raw[16], -0.5);
+});
