@@ -23,5 +23,18 @@ component produces no edge flux. One reproducibly chosen room per closed
 component fixes its reference. A zero sum of all sources is insufficient
 if any disconnected closed component has its own nonzero net source.
 The validator allows Float64 summation roundoff only and does not subtract
-a residual. There is no linear solver, pressure projection, pressure at a
-boundary face, or coupling to the MAC volume-flux diagnostic in this stage.
+a residual.
+
+For small manufactured cases, a dense Float64 reference solves (Lp=s)
+with the above gauge, independently for each closed component of at most
+32 rooms. It assembles the grounded Laplacian, scales it by the largest
+conductance in that component, and applies Cholesky. An unrepresentable
+coefficient or lost positive pivot fails explicitly. It reapplies the
+original outward-flux operator to the full solution, including the
+reference row. The largest absolute residual must not exceed the existing
+component compatibility allowance plus 64 n ε times the largest absolute
+source in the component (Float64 roundoff guard, not a physical tolerance).
+Zero source has exact zero flux. Manufactured series and disconnected
+cases check flow direction, conservation, and pressure work. The bounded
+reference is not a MAC pressure projection, boundary-face pressure, a
+door calibration, or part of the simulator's runtime.

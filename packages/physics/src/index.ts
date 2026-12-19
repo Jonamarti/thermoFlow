@@ -196,4 +196,7 @@ export {
   type InteriorDoorNormalVelocity,
 } from "./interior-door-volume-flux.js";
 
-export { createInteriorRoomPressureGraph } from "./interior-room-pressure-graph.js";
+export {
+  createInteriorRoomPressureGraph,
+  solveClosedInteriorRoomPressure,
+} from "./interior-room-pressure-graph.js";
