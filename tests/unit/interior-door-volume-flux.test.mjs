@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { scenarioBuildingKey } from "../../dist/packages/domain/src/index.js";
-import { createFixedInteriorDoorTopology } from "../../dist/packages/mesh/src/index.js";
+import {
+  createFixedInteriorCellGraph,
+  createFixedInteriorDoorTopology,
+} from "../../dist/packages/mesh/src/index.js";
 import {
   accumulateInteriorDoorVolumeFlux,
   sampleInteriorDoorPressureGradient,
@@ -339,4 +342,129 @@ test("room-net zero is not cell conservation: isolated face pairs need independe
   );
   const final = accumulateInteriorDoorVolumeFlux(g, corrected);
   assert(final.rooms.every((r) => r.outwardM3PerSByCell.every((x) => x === 0)));
+});
+
+test("internal cell edges connect a rectangular room without wrapping or doubling faces", () => {
+  const mesh = createFixedInteriorCellGraph(fixture([]));
+  assert.equal(mesh.cellCount, 32);
+  assert.equal(mesh.cellVolumeM3, 0.125);
+  assert.equal(mesh.faceAreaM2, 0.25);
+  assert.equal(mesh.centerDistanceM, 0.5);
+  assert.deepEqual(
+    mesh.rooms.map((r) => [r.roomId, r.offset, r.cellCount]),
+    [
+      ["a", 0, 8],
+      ["b", 8, 8],
+      ["c", 16, 8],
+      ["disjoint", 24, 8],
+    ],
+  );
+  const ref = {
+    x: [
+      [0, 1],
+      [2, 3],
+      [4, 5],
+      [6, 7],
+    ],
+    y: [
+      [0, 2],
+      [1, 3],
+      [4, 6],
+      [5, 7],
+    ],
+    z: [
+      [0, 4],
+      [1, 5],
+      [2, 6],
+      [3, 7],
+    ],
+  };
+  const edges = [...mesh.edges()];
+  assert.equal(edges.length, 48);
+  for (const room of mesh.rooms) {
+    for (const axis of ["x", "y", "z"]) {
+      assert.deepEqual(
+        edges
+          .filter(
+            (e) => e.axis === axis && e.minusCell >= room.offset && e.minusCell < room.offset + 8,
+          )
+          .map((e) => [e.minusCell - room.offset, e.plusCell - room.offset]),
+        ref[axis],
+      );
+    }
+  }
+  assert(edges.every((e) => e.openingId === null));
+  assert.deepEqual(edges, [...mesh.edges()]);
+});
+
+test("cell components merge only across real open door faces", () => {
+  for (const [active, expected] of [
+    [[], [8, 8, 8, 8]],
+    [["ab"], [16, 8, 8]],
+    [
+      ["ab", "bc"],
+      [24, 8],
+    ],
+  ]) {
+    const mesh = createFixedInteriorCellGraph(fixture(active));
+    const neighbors = Array.from({ length: mesh.cellCount }, () => []);
+    const faces = new Set();
+    const byOpening = new Map();
+    for (const e of mesh.edges()) {
+      const key = [Math.min(e.minusCell, e.plusCell), Math.max(e.minusCell, e.plusCell)].join(":");
+      assert(!faces.has(key));
+      faces.add(key);
+      neighbors[e.minusCell].push(e.plusCell);
+      neighbors[e.plusCell].push(e.minusCell);
+      if (e.openingId)
+        (byOpening.get(e.openingId) ?? byOpening.set(e.openingId, []).get(e.openingId)).push([
+          e.minusCell,
+          e.plusCell,
+        ]);
+    }
+    const seen = new Set(),
+      sizes = [];
+    for (let i = 0; i < neighbors.length; i++) {
+      if (seen.has(i)) continue;
+      const queue = [i];
+      seen.add(i);
+      for (const here of queue)
+        for (const peer of neighbors[here]) {
+          if (!seen.has(peer)) {
+            seen.add(peer);
+            queue.push(peer);
+          }
+        }
+      sizes.push(queue.length);
+    }
+    assert.deepEqual(sizes, expected);
+    assert.deepEqual(
+      sizes.map((n) => n * mesh.cellVolumeM3),
+      expected.map((n) => n / 8),
+    );
+    assert.equal(faces.size, 48 + 4 * active.length);
+    assert.deepEqual([...byOpening.keys()], active);
+    if (active.includes("ab"))
+      assert.deepEqual(byOpening.get("ab"), [
+        [1, 8],
+        [3, 10],
+        [5, 12],
+        [7, 14],
+      ]);
+    if (active.includes("bc"))
+      assert.deepEqual(byOpening.get("bc"), [
+        [9, 16],
+        [11, 18],
+        [13, 20],
+        [15, 22],
+      ]);
+  }
+  const graph = createFixedInteriorCellGraph(fixture(["ab", "bc"], 1));
+  assert.deepEqual(
+    [...graph.edges()].map((e) => [e.minusCell, e.plusCell, e.openingId]),
+    [
+      [0, 1, "ab"],
+      [1, 2, "bc"],
+    ],
+  );
 });
