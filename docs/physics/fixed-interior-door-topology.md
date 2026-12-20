@@ -112,3 +112,23 @@ for this uniform-density, uniform-volume reference) and temperature bounds
 after the step. The two-room open/cut cases are compared against the
 established one-box MAC advection. No time scheduler or active solver uses
 this reference.
+
+### Reproducción transitoria con caudal prescrito
+
+El laboratorio de referencia repite el paso donante con la misma topología,
+un caudal dado por cara y un `dt` fijo. No integra velocidad ni flotabilidad.
+Cada habitación verifica que su energía después del paso menos la anterior
+(`Σ ρ cᵥ V T`) coincide con el intercambio neto por sus puertas
+(`Σ ±ρ cᵥ q dt T_donante`); cada cara de puerta se contabiliza una vez
+y su signo se invierte para la habitación adyacente. El umbral del balance es
+relativo a la energía de las habitaciones, no una calibración física.
+El checkpoint JSON liga índice de paso, temperatura y configuración exacta
+de geometría, caudales y dt. Cambiar cualquiera exige una nueva reproducción.
+El laboratorio no modifica el reloj ni el almacenamiento del simulador activo.
+
+Verificación temporal: un circuito de cuatro celdas que cruza la abertura lleva
+un caudal fijo (`q/V = 2 s⁻¹`). La perturbación alternada de 20 K cumple
+`dA/dt = −4 A`; a 0,5 s se contrasta con `20 exp(−2)` y se reduce dt dos
+veces para verificar el primer orden temporal de Euler en esta malla fija.
+Es una solución del sistema semidiscreto, no una prueba de convergencia
+espacial ni de predicción física de un edificio.
