@@ -125,3 +125,4 @@ export {
   type ApertureHeightBand,
   type OpeningHeightProfile,
 } from "./fixed-aperture-height-profile.js";
+export { createFixedInteriorThermalReplayReference } from "./fixed-interior-thermal-replay-reference.js";

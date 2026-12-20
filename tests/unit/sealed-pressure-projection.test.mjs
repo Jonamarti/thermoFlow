@@ -18,6 +18,8 @@ import {
   MAX_PRESSURE_FACE_VISITS,
 } from "../../dist/packages/physics/src/index.js";
 
+import { createFixedInteriorThermalReplayReference } from "../../dist/packages/simulation/src/index.js";
+
 const axes = ["x", "y", "z"];
 const rho = 1.2;
 const dt = 0.1;
@@ -330,6 +332,35 @@ test("the sealed MAC box preserves cross-room circulation only for a fully open 
   cycle.x[mesh.faceIndex("x", 2, 1, 0)] = -1;
   cycle.y[mesh.faceIndex("y", 1, 1, 0)] = -1;
   assert.ok(op.divergence(cycle).every((x) => x === 0));
+  // The alternating mode on this four-cell loop satisfies A'=-4 A:
+  // each cell has one incoming opposite perturbation, and q/V = 2 s^-1.
+  const loopRates = Float64Array.from(
+    graph.edges(),
+    (e) => cycle[e.axis][mapFace(e)] * graph.faceAreaM2,
+  );
+  const onLoop = (i) => {
+    const [x, y, z] = xyz(i);
+    return z === 0 && (x === 1 || x === 2) && (y === 0 || y === 1);
+  };
+  const loopInitial = Float64Array.from({ length: graph.cellCount }, (_, i) => {
+    const [x, y] = xyz(i);
+    return onLoop(i) ? 300 + 20 * ((x + y) % 2 ? 1 : -1) : 300;
+  });
+  const errors = [];
+  for (const steps of [8, 16, 32]) {
+    const replay = createFixedInteriorThermalReplayReference(topology, 0.5 / steps, loopRates);
+    let s = replay.start(loopInitial);
+    for (let i = 0; i < steps; i++) s = replay.advance(s).snapshot;
+    const final = loopInitial.map((t) => 300 + (t - 300) * Math.exp(-2));
+    errors.push(Math.max(...s.temperatureK.map((t, i) => Math.abs(t - final[i]))));
+    for (let i = 0; i < loopInitial.length; i++)
+      if (!onLoop(i)) assert.equal(s.temperatureK[i], 300);
+  }
+  assert.ok(errors[0] / errors[1] > 1.9 && errors[0] / errors[1] < 2.2);
+  assert.ok(errors[1] / errors[2] > 1.9 && errors[1] / errors[2] < 2.2);
+  console.log(
+    JSON.stringify({ kind: "thermal-replay-loop-temporal", steps: [8, 16, 32], errorsK: errors }),
+  );
   const potential = Float64Array.from({ length: graph.cellCount }, (_, i) => ((i * 3) % 17) / 10);
   const gradient = op.gradient(potential);
   const predictor = op.zeroFaceField();
@@ -481,6 +512,65 @@ test("the sealed MAC box preserves cross-room circulation only for a fully open 
       1e-8,
     );
     near(doorNetKTimesM3, open ? 1.25 : 0, 1e-8); // (320-280)*0.25*.125
+    // Four successive states with fixed carrier; replay a mid-run JSON checkpoint.
+    const replay = createFixedInteriorThermalReplayReference(geom, thermalDt, flow.correctedM3PerS);
+    const start = replay.start(temperature);
+    let cursor = start,
+      wide = wideTemperature;
+    const steps = [];
+    for (let i = 0; i < 4; i++) {
+      const row = replay.advance(cursor);
+      cursor = row.snapshot;
+      steps.push(row);
+      wide = createSealedThermalAdvection(mesh, faceField).step(wide, thermalDt).temperatureK;
+      near(row.elapsedS, thermalDt * (i + 1), 1e-14);
+      for (const [j, t] of cursor.temperatureK.entries()) near(t, wide[macCell(j)], 1e-8);
+      near(
+        row.rooms.reduce((sum, room) => sum + room.advectedIntoJ, 0),
+        0,
+        1e-9,
+      );
+      assert.ok(row.rooms.every((room) => Math.abs(room.defectJ) < 1e-8));
+    }
+    const restored = replay.restore(JSON.parse(JSON.stringify(steps[1].snapshot)));
+    assert.deepEqual(replay.advance(restored), steps[2]);
+    assert.deepEqual(replay.advance(replay.advance(restored).snapshot), steps[3]);
+    assert.deepEqual(start.temperatureK, Array.from(temperature));
+    const steady = createFixedInteriorThermalReplayReference(
+      geom,
+      thermalDt,
+      new Float64Array(addresses.length),
+    );
+    const restRow = steady.advance(steady.start(temperature));
+    assert.deepEqual(restRow.snapshot.temperatureK, start.temperatureK);
+    assert.ok(restRow.rooms.every((r) => r.advectedIntoJ === 0 && r.defectJ === 0));
+    assert.throws(() => replay.restore({ ...start, step: 0.5 }), /replay step/);
+    assert.throws(() => replay.restore({ ...start, schema: 2 }), /does not match/);
+    const broken = [...start.temperatureK];
+    broken[0] = Number.NaN;
+    assert.throws(() => replay.restore({ ...start, temperatureK: broken }), /temperature field/i);
+    assert.throws(
+      () => replay.start(new Float64Array(graph.cellCount).fill(Number.MAX_VALUE)),
+      /thermal energy/i,
+    );
+    assert.throws(() => replay.advance({ ...start, step: Number.MAX_SAFE_INTEGER }), /replay step/);
+    const otherTime = createFixedInteriorThermalReplayReference(
+      geom,
+      thermalDt / 2,
+      flow.correctedM3PerS,
+    );
+    assert.throws(() => otherTime.restore(start), /does not match/);
+
+    if (open) {
+      assert.throws(() => steady.restore(start), /does not match/);
+      assert.throws(
+        () => createFixedInteriorThermalReplayReference(geom, 0.75, flow.correctedM3PerS),
+        /CFL/,
+      );
+      assert.ok(steps[0].rooms[0].advectedIntoJ < 0);
+    } else {
+      assert.ok(steps.every((row) => row.rooms.every((r) => r.advectedIntoJ === 0)));
+    }
     if (open) {
       assert.throws(
         () =>
