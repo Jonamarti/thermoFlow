@@ -1,0 +1,77 @@
+{
+  "source": {
+    "repository": "Jonamarti/thermoFlow",
+    "commit": "256ac396c49ad586785eba2fabb558985712a343",
+    "run": 47556453384,
+    "job": 145787760897,
+    "observation": "final summary printed by the run, at 0.5 s"
+  },
+  "rows": [
+    {
+      "hM": 0.5,
+      "dtS": 0.015625,
+      "cells": 32,
+      "elapsedS": 0.5,
+      "meanTemperatureK": 304.9894155417476,
+      "finalInflowM3S": 0.029095394422571953,
+      "grossInflowM3": 0.00847174014136467,
+      "grossOutflowM3": 0.008471740141289789,
+      "apertureHeatJ": -36.47827692114893
+    },
+    {
+      "hM": 0.5,
+      "dtS": 0.0078125,
+      "cells": 32,
+      "elapsedS": 0.5,
+      "meanTemperatureK": 304.9896059362422,
+      "finalInflowM3S": 0.02896990975180819,
+      "grossInflowM3": 0.008319372932545152,
+      "grossOutflowM3": 0.008319372932500676,
+      "apertureHeatJ": -35.822101335330636
+    },
+    {
+      "hM": 0.25,
+      "dtS": 0.015625,
+      "cells": 256,
+      "elapsedS": 0.5,
+      "meanTemperatureK": 304.9873620682907,
+      "finalInflowM3S": 0.032305386726675565,
+      "grossInflowM3": 0.010115960744298894,
+      "grossOutflowM3": 0.010115960744253184,
+      "apertureHeatJ": -43.555367843919775
+    },
+    {
+      "hM": 0.25,
+      "dtS": 0.0078125,
+      "cells": 256,
+      "elapsedS": 0.5,
+      "meanTemperatureK": 304.98760491597733,
+      "finalInflowM3S": 0.03212347861637091,
+      "grossInflowM3": 0.009921591971104902,
+      "grossOutflowM3": 0.009921591971068263,
+      "apertureHeatJ": -42.71841757559739
+    },
+    {
+      "hM": 0.125,
+      "dtS": 0.015625,
+      "cells": 2048,
+      "elapsedS": 0.5,
+      "meanTemperatureK": 304.9873657527746,
+      "finalInflowM3S": 0.030760478524658436,
+      "grossInflowM3": 0.010112110519548292,
+      "grossOutflowM3": 0.010112110519521425,
+      "apertureHeatJ": -43.542669637593676
+    },
+    {
+      "hM": 0.125,
+      "dtS": 0.0078125,
+      "cells": 2048,
+      "elapsedS": 0.5,
+      "meanTemperatureK": 304.9876149110565,
+      "finalInflowM3S": 0.030579167659601076,
+      "grossInflowM3": 0.009912700645098263,
+      "grossOutflowM3": 0.009912700645059459,
+      "apertureHeatJ": -42.68397053520637
+    }
+  ]
+}
