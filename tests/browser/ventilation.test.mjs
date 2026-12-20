@@ -49,7 +49,41 @@ test(
       assert.equal(await pressure.isDisabled(), true);
       assert.equal(await bands.count(), 2);
       assert.notEqual(await page.locator("#open-window-path").getAttribute("d"), "");
-      for (let i = 0; i < 4; i++) await page.locator("#open-step").click();
+      const probe = page.locator("#open-probe");
+      assert.doesNotMatch(await probe.innerText(), / Pa$/);
+      await page.locator("#open-step").click();
+      await page.locator("#open-mode").selectOption("pressure");
+      // Native CPU reference at t=0.125 s for the same fixed-window case.
+      // Compare three different cell indices (both signs) rather than trusting
+      // the layer name or the presence of a number in Pa.
+      const probeCases = [
+        ["xz", 0.88, 0.18, [1.75, 0.25, 1.75], 0.42552489862364606],
+        ["xy", 0.14, 0.28, [0.25, 0.75, 1.25], 0.14913783317192192],
+        ["yz", 0.71, 0.69, [1.25, 0.75, 0.75], -0.14209588363111048],
+      ];
+      for (const [plane, x, y, xyz, pressurePa] of probeCases) {
+        await page.locator("#open-plane").selectOption(plane);
+        const canvas = page.locator("#open-canvas");
+        const box = await canvas.boundingBox();
+        assert.ok(box);
+        await canvas.dispatchEvent("click", {
+          clientX: box.x + x * box.width,
+          clientY: box.y + y * box.height,
+        });
+        const reading = await probe.innerText();
+        const coords = [...reading.matchAll(/[XYZ] ([-\d,]+) m/g)].map(([, n]) =>
+          Number(n.replace(",", ".")),
+        );
+        assert.deepEqual(coords, xyz);
+        const shownPressure = reading.match(/([-\d,]+) Pa$/);
+        assert.ok(shownPressure);
+        // The probe displays at most three decimal places.
+        near(Number(shownPressure[1].replace(",", ".")), pressurePa, 0.0005 + 1e-12);
+        assert.equal(await time(), 0.125);
+      }
+      await page.locator("#open-mode").selectOption("temperature");
+      await page.locator("#open-plane").selectOption("xz");
+      for (let i = 1; i < 4; i++) await page.locator("#open-step").click();
       assert.equal(await time(), 0.5);
       assert.equal(await samples(), 5);
       assert.equal(await pressure.isEnabled(), true);
@@ -89,6 +123,7 @@ test(
       assert.equal(await samples(), 1);
       assert.equal(await value("in"), 0);
       assert.equal(await pressure.isDisabled(), true);
+      assert.doesNotMatch(await probe.innerText(), / Pa$/);
       // Same number of requested manual steps, different pace: exact same result.
       for (let i = 0; i < 4; i++) await page.locator("#open-step").click();
       assert.equal(await value("mean"), mean);
