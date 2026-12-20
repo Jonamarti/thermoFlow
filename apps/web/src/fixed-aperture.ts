@@ -347,11 +347,11 @@ function stop(): void {
   timer = undefined;
 }
 
-function handle(operation: () => void): void {
+function handle(operation: () => void, clearError = true): void {
   try {
     operation();
     draw();
-    error.hidden = true;
+    if (clearError) error.hidden = true;
   } catch (reason) {
     stop();
     run.textContent = "Iniciar";
@@ -424,9 +424,9 @@ run.addEventListener("click", () =>
     }
   }),
 );
-planeInput.addEventListener("change", () => handle(configurePlane));
+planeInput.addEventListener("change", () => handle(configurePlane, false));
 for (const input of [mode, layer, scale, arrows]) {
-  input.addEventListener("input", () => handle(() => {}));
+  input.addEventListener("input", () => handle(() => {}, false));
 }
 canvas.addEventListener("click", (event) =>
   handle(() => {
@@ -439,7 +439,7 @@ canvas.addEventListener("click", (event) =>
       canvas.height - 1,
       Math.max(0, Math.floor(((event.clientY - rect.top) / rect.height) * canvas.height)),
     );
-  }),
+  }, false),
 );
 window.addEventListener("pagehide", stop);
 configurePlane();
