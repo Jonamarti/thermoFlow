@@ -55,15 +55,23 @@ sólo los tipos y el validador geométrico del dominio. Acepta `resize-room`
 para ancho y fondo (origen fijo), `add-room` para crear un rectángulo con ID
 provisto y `remove-room` para una baja explícita. Los campos geométricos de
 los comandos son mm enteros. Una baja de la última estancia devuelve
-`LAST_ROOM`: un proyecto vacío no se finge un documento v1 válido.
+`LAST_ROOM`: un proyecto vacío no se finge un documento v1 válido. Se propone
+además `move-room` para cambiar el origen absoluto sin redimensionar. En el
+prototipo de contrato, por defecto no desplaza huecos. La lista opcional
+`carryOpeningIds` autoriza sólo los huecos nombrados en una pared exterior
+del propio recinto. Se conserva el mismo lado de ese recinto, su intervalo
+relativo y sus propiedades; el intervalo absoluto y el apoyo se trasladan
+en mm con el rectángulo. IDs desconocidos o repetidos son inválidos; un
+hueco de otro recinto o de una pared compartida se rechaza explícitamente.
+Los huecos no listados conservan su posición o bloquean toda la operación.
 
-Estos comandos no borran ni mueven huecos: sólo conservan su intervalo
-absoluto si hay un segmento compatible. En particular, intentar borrar una
-estancia y convertir con ello una puerta interior en exterior falla incluso
-si el tramo conserva el mismo ID; permanece intacto todo el documento
-aceptado. La prueba de cuatro rectángulos verifica identidad y round-trip
-del formato v1, no el guardado de proyecto del editor. No se conecta a páginas,
-persistencia, Scenario ni solver.
+En particular, borrar o mover una estancia no convierte una puerta interior en
+exterior ni una ventana exterior en un hueco interior en silencio. Si la nueva
+geometría no da una pared única y compatible, se rechaza toda la edición
+y permanece intacto el documento aceptado. La prueba de cuatro rectángulos
+verifica identidad y round-trip del formato v1, no el guardado de proyecto.
+No se conecta a páginas, persistencia, Scenario ni solver.
+
 
 La propuesta contiene un documento completo validado e inmutable. El commit
 puede adoptar esa misma instantánea validada sólo si sigue siendo una

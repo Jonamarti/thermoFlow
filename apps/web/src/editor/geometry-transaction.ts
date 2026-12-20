@@ -14,7 +14,14 @@ type InMillimetres = {
 export type EditorCommand =
   | (InMillimetres & { readonly type: "resize-room" })
   | (InMillimetres & { readonly type: "add-room"; readonly xMm: number; readonly yMm: number })
-  | { readonly type: "remove-room"; readonly roomId: string };
+  | { readonly type: "remove-room"; readonly roomId: string }
+  | {
+      readonly type: "move-room";
+      readonly roomId: string;
+      readonly xMm: number;
+      readonly yMm: number;
+      readonly carryOpeningIds?: readonly string[];
+    };
 
 export interface EditorSnapshot {
   readonly revision: number;
@@ -34,6 +41,7 @@ export type EditorError =
         | "NO_REDO"
         | "NO_CHANGE";
     }
+  | { readonly code: "OPENING_NOT_MOVABLE"; readonly openingId: string }
   | { readonly code: "INVALID_GEOMETRY"; readonly message: string }
   | {
       readonly code: "HOST_UNRESOLVED";
@@ -71,13 +79,16 @@ function preserveOpening(
   opening: OpeningPlan,
   source: WallSegment,
   candidates: readonly WallSegment[],
+  delta?: { readonly xMm: number; readonly yMm: number },
 ): Result<OpeningPlan> {
-  const start = mm(source.startM) + mm(opening.offsetM);
+  const parallel = delta ? (source.axis === "x" ? delta.yMm : delta.xMm) : 0;
+  const normal = delta ? (source.axis === "x" ? delta.xMm : delta.yMm) : 0;
+  const start = mm(source.startM) + mm(opening.offsetM) + parallel;
   const end = start + mm(opening.widthM);
   const fitting = candidates.filter(
     (wall) =>
       wall.axis === source.axis &&
-      mm(wall.coordinateM) === mm(source.coordinateM) &&
+      mm(wall.coordinateM) === mm(source.coordinateM) + normal &&
       wall.negativeRoomId === source.negativeRoomId &&
       wall.positiveRoomId === source.positiveRoomId &&
       mm(wall.startM) <= start &&
@@ -113,11 +124,44 @@ export function createGeometryEditor(initial: BuildingDocument) {
   function preview(sourceRevision: number, command: EditorCommand): Result<EditorProposal> {
     if (sourceRevision !== revision) return fail({ code: "STALE_PREVIEW" });
     let rooms = accepted.document.rooms;
+    let transport:
+      | {
+          ids: ReadonlySet<string>;
+          xMm: number;
+          yMm: number;
+          roomId: string;
+        }
+      | undefined;
     if (command.type === "remove-room") {
       const remaining = rooms.filter((room) => room.id !== command.roomId);
       if (remaining.length === rooms.length) return fail({ code: "INVALID_COMMAND" });
       if (remaining.length === 0) return fail({ code: "LAST_ROOM" });
       rooms = remaining;
+    } else if (command.type === "move-room") {
+      const room = rooms.find((item) => item.id === command.roomId);
+      if (!room || !Number.isSafeInteger(command.xMm) || !Number.isSafeInteger(command.yMm))
+        return fail({ code: "INVALID_COMMAND" });
+      if (mm(room.xM) === command.xMm && mm(room.yM) === command.yMm)
+        return fail({ code: "NO_CHANGE" });
+      if (command.carryOpeningIds !== undefined) {
+        const ids = command.carryOpeningIds;
+        const known = new Set(accepted.document.openings.map((item) => item.id));
+        if (
+          !Array.isArray(ids) ||
+          Array.from(ids).some((id) => !known.has(id)) ||
+          new Set(ids).size !== ids.length
+        )
+          return fail({ code: "INVALID_COMMAND" });
+        transport = {
+          ids: new Set(ids),
+          xMm: command.xMm - mm(room.xM),
+          yMm: command.yMm - mm(room.yM),
+          roomId: room.id,
+        };
+      }
+      rooms = rooms.map((item) =>
+        item === room ? { ...room, xM: command.xMm / 1000, yM: command.yMm / 1000 } : item,
+      );
     } else if (command.type === "resize-room" || command.type === "add-room") {
       if (!integerMm(command.widthMm) || !integerMm(command.depthMm))
         return fail({ code: "INVALID_COMMAND" });
@@ -152,7 +196,16 @@ export function createGeometryEditor(initial: BuildingDocument) {
             openingId: opening.id,
             previousWallId: opening.wallId,
           });
-        const result = preserveOpening(opening, source, target.walls);
+        const delta = transport?.ids.has(opening.id) ? transport : undefined;
+        if (delta) {
+          const exclusiveOwner =
+            source.negativeRoomId && source.positiveRoomId
+              ? undefined
+              : (source.negativeRoomId ?? source.positiveRoomId);
+          if (exclusiveOwner !== delta.roomId)
+            return fail({ code: "OPENING_NOT_MOVABLE", openingId: opening.id });
+        }
+        const result = preserveOpening(opening, source, target.walls, delta);
         if (!result.ok) return result;
         openings.push(result.value);
       }
