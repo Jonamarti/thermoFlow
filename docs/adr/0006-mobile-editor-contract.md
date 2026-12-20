@@ -47,3 +47,20 @@ x este, y norte y z arriba; una planta z=0 y altura común en v1. Efectuar topol
 ## Evidencia y salida de #150
 
 La suite `tests/unit/editor-geometry-contract.test.mjs` caracteriza la base: ampliar una pared cambia su ID aunque la abertura pueda conservar su posición; un remapeo explícito conserva ID e intervalo; partir un borde en una unión T no permite pasar una ventana que cruza dos segmentos. También comprueba un cambio de adyacencia con ID idéntico y el límite de un hueco en una planta de cuatro estancias. La suite existente de plantillas sigue comprobando el round-trip canónico sin cambios. Estas pruebas no implementan el remapeo automático ni la máquina de transacciones. Antes de cerrar #150 quedan revisión del ADR y pruebas del contrato de comandos, identidad en edición, conflicto ambiguo y undo/redo. #151 y #162 necesitan el contrato mínimo de coordenadas y edición; después se pueden preparar piezas independientes según #6, sin bloquear la validación física.
+
+## Primer comando tipado (borrador)
+
+El módulo puro de aplicación `apps/web/src/editor/geometry-transaction.ts` usa
+sólo los tipos y el validador geométrico del dominio. Acepta únicamente
+`resize-room` para ancho y fondo en mm enteros, con el origen de la estancia
+fijo. Devuelve una propuesta opaca ligada al editor y a la revisión, y no
+mueve ningún hueco: sólo puede conservar su intervalo absoluto si hay un
+segmento compatible. No se conecta a páginas, persistencia, Scenario ni solver.
+
+La propuesta contiene un documento completo validado e inmutable. El commit
+puede adoptar esa misma instantánea validada sólo si sigue siendo una
+propuesta viva de la revisión actual. Deshacer y rehacer restauran el
+documento, no el token ni su revisión: una confirmación demorada sigue obsoleta
+aunque Undo haya vuelto a los mismos bytes; ese rechazo tampoco consume Redo.
+El resto de comandos, tamaño del historial persistido y revisión del ADR quedan
+pendientes. No es el editor móvil ni habilita nueva topología.
