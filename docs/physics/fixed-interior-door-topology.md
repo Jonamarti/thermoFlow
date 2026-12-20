@@ -132,3 +132,22 @@ un caudal fijo (`q/V = 2 s⁻¹`). La perturbación alternada de 20 K cumple
 veces para verificar el primer orden temporal de Euler en esta malla fija.
 Es una solución del sistema semidiscreto, no una prueba de convergencia
 espacial ni de predicción física de un edificio.
+
+### Acoplamiento de flotabilidad, presión y calor (prueba de referencia)
+
+Composición de prueba, sin añadir un operador ni activar el simulador:
+a cada paso se calcula la aceleración vertical con el operador Boussinesq
+existente y la temperatura anterior, se conserva la velocidad anterior en
+la puerta, se proyecta en el grafo común y se transporta temperatura con
+las velocidades corregidas. El caso excluye viscosidad, advección de
+momento, difusión térmica y fuentes de contorno.
+
+En dos salas de 8 celdas, malla 0,5 m, 310/290 K, 8 pasos de 0,125 s:
+con paso abierto circulan 0,102464 m³ acumulados (suma del volumen en ambos
+sentidos), con caudal neto máximo de 1,5×10⁻¹⁷ m³/s. La sala inicial caliente
+cede 1,018788 K·m³, consistente con el flujo donante y las temperaturas
+finales celda a celda de una única caja MAC con geometría equivalente.
+CFL máximo 0,04462. Cortar el paso produce intercambio cero; el campo
+uniforme de 305 K conserva su temperatura y solo da velocidades de
+redondeo. La prueba verifica el acoplamiento discreto en malla gruesa, no
+la convergencia espacial ni la predicción de un recinto real.

@@ -7,6 +7,7 @@ import {
   createSealedMacGrid,
 } from "../../dist/packages/mesh/src/index.js";
 import {
+  createSealedBuoyancy,
   createSealedMacOperators,
   advectClosedInteriorTemperatureReference,
   createSealedThermalAdvection,
@@ -444,6 +445,137 @@ test("the sealed MAC box preserves cross-room circulation only for a fully open 
       ),
     /real oriented edge/,
   );
+  // Preserve the shared door-normal velocity from the previous projection.
+  // Buoyancy only adds an acceleration to interior vertical room faces.
+  const buoyancy = {
+    referenceTemperatureK: 300,
+    densityKgM3: rho,
+    thermalExpansionPerK: 1 / 300,
+    gravityMps2: 9.81,
+  };
+  const fixedRoomMesh = box(1, 1, 1, 0.5),
+    force = createSealedBuoyancy(fixedRoomMesh, buoyancy);
+  const mach = createSealedMacOperators(fixedRoomMesh),
+    wholeBuoyancy = createSealedBuoyancy(mesh, buoyancy);
+  const changes = [];
+  for (const [grid, geo, isOpen, uniform] of [
+    [graph, topology, true, false],
+    [closed, closedTopology, false, false],
+    [graph, topology, true, true],
+  ]) {
+    const stepDt = 0.125,
+      steps = 8,
+      addresses = [...grid.edgesWithMacAddresses()];
+    const warmCold = Float64Array.from({ length: graph.cellCount }, (_, i) =>
+      uniform ? 305 : i < 8 ? 310 : 290,
+    );
+    let next = warmCold,
+      wholeT = new Float64Array(graph.cellCount),
+      wholeU = op.zeroFaceField();
+    warmCold.forEach((t, i) => {
+      wholeT[macCell(i)] = t;
+    });
+    let fields = grid.rooms.map(({ roomId }) => ({ roomId, velocitiesMps: mach.zeroFaceField() }));
+    let doorAbsolute = 0,
+      netDoorMax = 0,
+      maxCFL = 0,
+      independentDifferenceK = 0;
+    for (let i = 0; i < steps; i++) {
+      const temperatureBefore = next;
+      const predicted = fields.map(({ roomId, velocitiesMps }, j) => {
+        const { offset, cellCount } = grid.rooms[j];
+        const src = force.acceleration(
+          temperatureBefore.slice(offset, offset + cellCount),
+        ).accelerationMps2;
+        return {
+          roomId,
+          velocitiesMps: {
+            x: velocitiesMps.x.slice(),
+            y: velocitiesMps.y.slice(),
+            z: velocitiesMps.z.map((u, k) => u + stepDt * src.z[k]),
+          },
+        };
+      });
+      const proj = projectClosedInteriorMacVelocitiesReference(geo, predicted, stepDt, rho);
+      fields = proj.rooms;
+      const rates = proj.correctedM3PerS;
+      const result = advectClosedInteriorTemperatureReference(
+        grid,
+        rates,
+        temperatureBefore,
+        stepDt,
+      );
+      next = result.temperatureK;
+      maxCFL = Math.max(maxCFL, result.maxCourant);
+      let netDoor = 0,
+        energy = 0;
+      const divergence = new Float64Array(grid.cellCount);
+      for (const [j, { edge: e, aliases }] of addresses.entries()) {
+        const q = rates[j];
+        divergence[e.minusCell] += q;
+        divergence[e.plusCell] -= q;
+        if (e.openingId === null) continue;
+        const values = aliases.map(
+          ({ roomId, axis, index }) =>
+            fields.find((f) => f.roomId === roomId).velocitiesMps[axis][index],
+        );
+        assert.equal(values[0], values[1]);
+        near(values[0] * grid.faceAreaM2, q, 1e-14);
+        doorAbsolute += Math.abs(q) * stepDt;
+        netDoor += q;
+        energy += q * temperatureBefore[q >= 0 ? e.minusCell : e.plusCell] * stepDt;
+      }
+      assert.ok(divergence.every((q) => Math.abs(q) < 1e-12));
+      near(netDoor, 0, 1e-12);
+      netDoorMax = Math.max(netDoorMax, Math.abs(netDoor));
+      const hotChange =
+        next.slice(0, 8).reduce((a, b, j) => a + b - temperatureBefore[j], 0) * grid.cellVolumeM3;
+      near(hotChange, -energy, 1e-10);
+      near(
+        next.reduce((a, b) => a + b, 0),
+        warmCold.reduce((a, b) => a + b, 0),
+        1e-10,
+      );
+      if (isOpen) {
+        const wholeForce = wholeBuoyancy.step(wholeU, wholeT, stepDt);
+        wholeU = projectSealedVelocity(mesh, wholeForce.velocity, stepDt, rho).velocity;
+        wholeT = createSealedThermalAdvection(mesh, wholeU).step(wholeT, stepDt).temperatureK;
+        for (const [j, { edge: e }] of addresses.entries())
+          near(rates[j] / grid.faceAreaM2, wholeU[e.axis][mapFace(e)], 1e-10);
+        next.forEach((t, j) => {
+          independentDifferenceK = Math.max(
+            independentDifferenceK,
+            Math.abs(t - wholeT[macCell(j)]),
+          );
+          near(t, wholeT[macCell(j)], 1e-10);
+        });
+      }
+      if (!isOpen || uniform) {
+        assert.ok(rates.every((q) => Math.abs(q) < 1e-12));
+        next.forEach((t, j) => near(t, warmCold[j], 1e-12));
+      }
+    }
+    const hotLoss =
+      next.slice(0, 8).reduce((a, b, i) => a + warmCold[i] - b, 0) * grid.cellVolumeM3;
+    if (isOpen && !uniform) {
+      assert.ok(doorAbsolute > 0.005);
+      assert.ok(hotLoss > 0.02);
+    } else {
+      near(doorAbsolute, 0, 1e-12);
+      near(hotLoss, 0, 1e-12);
+    }
+    changes.push({
+      isOpen,
+      uniform,
+      steps,
+      doorVolumeM3: doorAbsolute,
+      netDoorMaxM3S: netDoorMax,
+      hotLossKTimesM3: hotLoss,
+      maxCFL,
+      independentDifferenceK,
+    });
+  }
+  console.log(JSON.stringify({ kind: "interior-buoyancy-chain", changes }));
   // Thermal bridge: transport one donor sample per corrected physical edge,
   // then compare against the established single-box MAC donor-cell step.
   // The cut box is an independent advection oracle only because its four
