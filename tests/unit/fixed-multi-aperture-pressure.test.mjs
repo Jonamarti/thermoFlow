@@ -382,3 +382,65 @@ test("pressure recovers equal translated throughflow at the floor, middle and ce
     }
   }
 });
+
+test("fixed mixed-height openings: dt and density scale pressure and energy, not projected flow", () => {
+  // The predictor is byte-identical across arms. This is projection QA,
+  // not a time-step-convergence claim about a coupled transient simulation.
+  const { building, scenario } = fixture([2, 1.2, 1.5], 0.5, [
+    ["low-x", "x:0:0:1200", 0, 0.4, 0, 0.5],
+    ["high-x", "x:2000:0:1200", 0.4, 0.4, 1, 0.5],
+    ["side-y", "y:1200:0:2000", 0.5, 0.5, 0.5, 0.5],
+  ]);
+  const g = createFixedMultiApertureMacGrid(building, scenario);
+  assert.deepEqual(g.shape, [4, 3, 3]);
+  const op = createFixedMultiApertureMacOperators(g);
+  const u = op.zeroFaceField();
+  for (const [a, axis] of axes.entries())
+    for (let i = 0; i < g.faceCounts[axis]; i++) {
+      const f = g.faceInfo(axis, i);
+      if ((f.minusCell !== null && f.plusCell !== null) || g.apertureForFace(axis, i) !== null)
+        u[axis][i] = 0.1 * Math.sin((a + 1) * 0.7 + i * 0.49) + 0.03 * Math.cos(i * 0.37);
+    }
+  const exactInput = structuredClone(u),
+    opt = { absoluteToleranceCapPerS: 5e-11 };
+  const base = projectFixedMultiApertureVelocity(g, u, dt, rho, opt);
+  assert.ok(base.pressurePa.some((x) => Math.abs(x) > 1e-3));
+  assert.ok(base.diagnostics.finalVolumeFlow.inflowM3S > 0);
+  assert.ok(base.diagnostics.initialMaxDivergencePerS > 1e-3);
+  assert.ok(base.diagnostics.finalKineticEnergyJ > 0);
+  const energyFields = ["initialKineticEnergyJ", "finalKineticEnergyJ", "correctionKineticEnergyJ"];
+  for (const [dtFactor, rhoFactor] of [
+    [0.25, 1],
+    [2, 1],
+    [1, 0.5],
+    [1, 2],
+    [2, 2],
+    [0.7, 1.3],
+  ]) {
+    const x = projectFixedMultiApertureVelocity(g, u, dt * dtFactor, rho * rhoFactor, opt);
+    assert.deepEqual(x.velocity, base.velocity);
+    assert.deepEqual(x.correctionPotentialM2S, base.correctionPotentialM2S);
+    assert.deepEqual(
+      x.diagnostics.finalVolumeFlowByOpening,
+      base.diagnostics.finalVolumeFlowByOpening,
+    );
+    assert.deepEqual(
+      x.diagnostics.initialVolumeFlowByOpening,
+      base.diagnostics.initialVolumeFlowByOpening,
+    );
+    assert.equal(x.diagnostics.finalMaxDivergencePerS, base.diagnostics.finalMaxDivergencePerS);
+    let pError = 0,
+      eError = 0;
+    for (const [i, p] of x.pressurePa.entries())
+      pError = Math.max(pError, Math.abs(p - (base.pressurePa[i] * rhoFactor) / dtFactor));
+    for (const field of energyFields)
+      eError = Math.max(
+        eError,
+        Math.abs(x.diagnostics[field] - base.diagnostics[field] * rhoFactor),
+      );
+    assert.ok(pError < 1e-12 && eError < 1e-12, JSON.stringify({ pError, eError }));
+    near(x.diagnostics.finalVolumeFlow.netOutwardM3S, 0, 1e-11);
+    assert.ok(x.diagnostics.finalMaxDivergencePerS <= x.diagnostics.tolerancePerS);
+    assert.deepEqual(u, exactInput);
+  }
+});

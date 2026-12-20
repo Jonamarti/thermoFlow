@@ -374,3 +374,74 @@ test("pressure limits, thermal failure and invalid targets preserve plural clock
   assert.throws(() => sim.advanceTo(0));
   assert.deepEqual(sim.snapshot(), checkpoint);
 });
+
+test("two apertures reverse during a fixed-geometry run and keep gross donor-energy ledgers", () => {
+  const { building, scenario } = pair();
+  scenario.roomTemperatures[0].temperatureK = 305;
+  const geometry = new FixedMultiApertureConvectionSimulation(building, scenario, insulated).grid;
+  assert.deepEqual(geometry.shape, [1, 1, 2]);
+  const U = createFixedMultiApertureMacOperators(geometry).zeroFaceField();
+  const low = geometry.faceIndex("x", 0, 0, 0),
+    high = geometry.faceIndex("x", 1, 0, 1);
+  // Solenoidal start: through the upper opening, down and out the lower one.
+  // Buoyancy of the warm interior opposes this prepared initial velocity.
+  U.x[low] = U.x[high] = U.z[geometry.faceIndex("z", 0, 0, 1)] = -0.06;
+  const make = () =>
+    new FixedMultiApertureConvectionSimulation(building, scenario, insulated, undefined, U);
+  const a = make(),
+    b = make();
+  let T = a.snapshot().temperatureK;
+  const sums = {
+    low: { incoming: 0, outgoing: 0, heatIn: 0, heatOut: 0 },
+    high: { incoming: 0, outgoing: 0, heatIn: 0, heatOut: 0 },
+  };
+  const signs = { low: new Set(), high: new Set() };
+  for (let i = 1; i <= 8; i++) {
+    a.advanceTo(i / 8);
+    const s = a.snapshot();
+    assert.equal(s.work.accepted, i);
+    assert.equal(s.work.attempts, i);
+    assert.equal(s.lastStep.dtS, 0.125);
+    for (const [id, index, outward, cell] of [
+      ["low", low, -1, 0],
+      ["high", high, 1, 1],
+    ]) {
+      const v = s.velocity.x[index] * outward * 0.125; // Open area is exactly 1 m².
+      const z = sums[id];
+      signs[id].add(Math.sign(v));
+      if (v < 0) {
+        z.incoming -= v;
+        z.heatIn -= v * rhoCv * 300;
+      } else {
+        z.outgoing += v;
+        z.heatOut += v * rhoCv * T[cell];
+      }
+      const ledger = s.balanceByOpening.find((row) => row.openingId === id);
+      near(ledger.grossInflowM3, z.incoming, 1e-12);
+      near(ledger.grossOutflowM3, z.outgoing, 1e-12);
+      near(ledger.netOutwardM3, z.outgoing - z.incoming, 1e-12);
+      near(ledger.grossInflowThermalEnergyJ, z.heatIn, 1e-7);
+      near(ledger.grossOutflowThermalEnergyJ, z.heatOut, 1e-7);
+      near(ledger.apertureThermalEnergyJ, z.heatIn - z.heatOut, 1e-7);
+    }
+    T = s.temperatureK;
+  }
+  for (const id of ["low", "high"]) assert.deepEqual(signs[id], new Set([-1, 1]));
+  b.advanceTo(1);
+  const whole = b.snapshot(),
+    partitioned = a.snapshot();
+  const { lastAdvance: wholeReport, ...wholeState } = whole;
+  const { lastAdvance: incrementalReport, ...partitionedState } = partitioned;
+  assert.equal(wholeReport.accepted, 8);
+  assert.equal(incrementalReport.accepted, 1);
+  assert.deepEqual(wholeState, partitionedState);
+  near(whole.balance.netOutwardM3, 0, 1e-12);
+  near(
+    whole.balance.apertureThermalEnergyJ,
+    Object.values(sums).reduce((n, r) => n + r.heatIn - r.heatOut, 0),
+    1e-7,
+  );
+  const initialTemperatureK = scenario.roomTemperatures[0].temperatureK;
+  const internal = (T[0] + T[1] - 2 * initialTemperatureK) * rhoCv; // Each cell is 1 m³.
+  near(internal, whole.balance.apertureThermalEnergyJ, 1e-7);
+});
