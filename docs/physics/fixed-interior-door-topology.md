@@ -94,3 +94,11 @@ adding the face correction, with the solve's own component tolerance plus
 Float64 roundoff scaled by the rates incident on that cell. A high-rate closed
 component cannot mask an unresolved low-rate component. The adapter does not
 replace the runtime storage or apply a geometry change.
+
+The bounded MAC diagnostic reads one Float64 staggered field per room (m/s).
+Both aliases of an open door use the same signed global-axis velocity; a
+mismatch or a nonzero closed face fails rather than being averaged or erased.
+It packs each physical edge once as (q=A u), runs the detached projection
+and scatters (u=q/A) into new room fields. A shared door's two aliases
+receive the same value; closed faces remain zero. This does not update a
+runtime field or handle moving apertures.

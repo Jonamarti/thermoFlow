@@ -210,3 +210,8 @@ export {
   projectClosedInteriorFaceRatesReference,
   solveClosedInteriorCellPressure,
 } from "./interior-cell-pressure-reference.js";
+
+export {
+  type InteriorRoomMacVelocity,
+  projectClosedInteriorMacVelocitiesReference,
+} from "./interior-mac-projection-reference.js";

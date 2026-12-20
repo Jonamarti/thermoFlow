@@ -9,6 +9,7 @@ import {
   accumulateInteriorDoorVolumeFlux,
   solveClosedInteriorCellPressure,
   projectClosedInteriorFaceRatesReference,
+  projectClosedInteriorMacVelocitiesReference,
   sampleInteriorDoorPressureGradient,
 } from "../../dist/packages/physics/src/index.js";
 
@@ -756,4 +757,100 @@ test("MAC address owners are unique; partial x and y doors alias their two bound
   ];
   assert.equal(closed.length, addresses.length - 1);
   assert(!closed.some((a) => a.owner.openingId === "ac"));
+});
+
+test("room MAC adapter preserves a two-door-sample circulation without duplicating rates", () => {
+  const mesh = fixture(["ab"]);
+  const fields = mesh.rooms.map(({ id }) => ({
+    roomId: id,
+    velocitiesMps: { x: new Float64Array(12), y: new Float64Array(12), z: new Float64Array(12) },
+  }));
+  const [a, b, c, separate] = fields.map(({ velocitiesMps }) => velocitiesMps);
+  // A 2x2 counterclockwise loop across the x door at z=0. Set both
+  // room-local alias slots independently; transport is along each axis.
+  a.x[2] = b.x[0] = 2;
+  a.x[5] = b.x[3] = -2;
+  a.y[3] = -2;
+  b.y[2] = 2;
+  const input = structuredClone(fields);
+  const result = projectClosedInteriorMacVelocitiesReference(
+    mesh,
+    [...fields].reverse(),
+    0.25,
+    1.25,
+  );
+  assert.deepEqual(fields, input);
+  assert.deepEqual(result.rooms, fields);
+  assert.notEqual(result.rooms[0].velocitiesMps.x, a.x);
+  assert.deepEqual(
+    [...result.correctedM3PerS].filter((q) => q !== 0).sort(),
+    [-0.5, -0.5, 0.5, 0.5],
+  );
+  assert.ok(result.pressurePa.every((p) => p === 0));
+  // An isolated wall-normal input must not be silently erased; a door
+  // alias mismatch is not averaged. Neither rejection touches the input.
+  b.x[0] = 3;
+  assert.throws(
+    () => projectClosedInteriorMacVelocitiesReference(mesh, fields, 0.25, 1.25),
+    /Unequal shared/,
+  );
+  assert.equal(b.x[0], 3);
+  b.x[0] = 2;
+  c.x[0] = 1;
+  assert.throws(
+    () => projectClosedInteriorMacVelocitiesReference(mesh, fields, 0.25, 1.25),
+    /closed MAC face/,
+  );
+  assert.equal(c.x[0], 1);
+  c.x[0] = 0;
+  separate.x[1] = Number.MIN_VALUE; // Interior slot; converting at A=.25 would lose it.
+  assert.throws(
+    () => projectClosedInteriorMacVelocitiesReference(mesh, fields, 0.25, 1.25),
+    /Unrepresentable provisional/,
+  );
+  separate.x[1] = 0;
+  separate.z[0] = NaN;
+  assert.throws(
+    () => projectClosedInteriorMacVelocitiesReference(mesh, fields, 0.25, 1.25),
+    /Invalid room MAC field/,
+  );
+  assert.throws(
+    () =>
+      projectClosedInteriorMacVelocitiesReference(
+        mesh,
+        [fields[0], ...fields.slice(0, 3)],
+        0.25,
+        1.25,
+      ),
+    /one MAC field per room/,
+  );
+});
+
+test("scattered room velocities independently balance each cell after a non-solenoidal door prediction", () => {
+  const mesh = fixture(["ab"]);
+  const fields = mesh.rooms.map(({ id }) => ({
+    roomId: id,
+    velocitiesMps: { x: new Float64Array(12), y: new Float64Array(12), z: new Float64Array(12) },
+  }));
+  fields[0].velocitiesMps.x[2] = fields[1].velocitiesMps.x[0] = 2;
+  const r = projectClosedInteriorMacVelocitiesReference(mesh, fields, 0.25, 1.25);
+  assert.ok(r.pressurePa.some((p) => Math.abs(p) > 0.01));
+  assert.equal(fields[0].velocitiesMps.x[2], 2);
+  assert.equal(r.rooms[0].velocitiesMps.x[2], r.rooms[1].velocitiesMps.x[0]);
+  assert.ok(r.rooms[0].velocitiesMps.x[2] < 2);
+  assert.equal(r.rooms[1].velocitiesMps.x[2], 0); // Closed b/c wall.
+  for (const { velocitiesMps: v } of r.rooms) {
+    for (let z = 0; z < 2; z++) {
+      for (let y = 0; y < 2; y++) {
+        for (let x = 0; x < 2; x++) {
+          const i = x + 3 * (y + 2 * z);
+          const j = x + 2 * (y + 3 * z);
+          const k = x + 2 * (y + 2 * z);
+          const netM3PerS =
+            0.25 * (v.x[i + 1] - v.x[i] + v.y[j + 2] - v.y[j] + v.z[k + 4] - v.z[k]);
+          assert.ok(Math.abs(netM3PerS) < 1e-12);
+        }
+      }
+    }
+  }
 });
