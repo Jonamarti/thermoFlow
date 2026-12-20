@@ -64,6 +64,13 @@ face area h², and centre separation h. Component tests include room
 interiors; a graph built only from door faces has different connectivity.
 This is geometry only, not a pressure matrix or production projection.
 
+The address stream retains the edge order. An internal face is owned by its
+room-local staggered slot (x-fastest, one extra slot along the face normal).
+A door sample is instead owned once by its opening ID and topology ordinal;
+the two adjacent rooms' slots are aliases with the same positive-axis
+orientation. They are not independent velocities. Closed faces have no
+entries. The address lookup does not read or write solver fields.
+
 ## Bounded actual-cell projection reference (diagnostic)
 
 With fixed aligned doors, all interior cell edges and the actual shared door

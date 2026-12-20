@@ -665,3 +665,95 @@ test("the reconstructed face balance uses each disconnected component's own scal
     /real oriented edge/,
   );
 });
+
+test("MAC address owners are unique; partial x and y doors alias their two boundary slots", () => {
+  const opening = (id, wallId) => ({
+    id,
+    wallId,
+    kind: "door",
+    offsetM: 0.5,
+    widthM: 0.5,
+    sillM: 0,
+    heightM: id === "ab" ? 1 : 0.5,
+    operation: "hinged",
+    hinge: "start",
+    swing: "positive",
+    shutter: false,
+  });
+  const building = {
+    schemaVersion: 1,
+    id: "mac-address-test",
+    heightM: 1,
+    rooms: [
+      { id: "a", xM: 0, yM: 0, widthM: 1, depthM: 1 },
+      { id: "b", xM: 1, yM: 0, widthM: 1.5, depthM: 1 },
+      { id: "c", xM: 0, yM: 1, widthM: 1, depthM: 1.5 },
+    ],
+    openings: [opening("ab", "x:1000:0:1000"), opening("ac", "y:1000:0:1000")],
+  };
+  const scenario = {
+    schemaVersion: 1,
+    buildingId: building.id,
+    buildingKey: scenarioBuildingKey(building),
+    roomTemperatures: building.rooms.map((r) => ({ roomId: r.id, temperatureK: 300 })),
+    exteriorTemperatureK: 300,
+    mesh: { cellSizeM: 0.5 },
+    time: { durationS: 1, maxStepS: 0.1 },
+    openingStates: building.openings.map(({ id }) => ({
+      openingId: id,
+      mode: "hinged",
+      angleRad: Math.PI / 2,
+      shutter: null,
+    })),
+  };
+  const topology = createFixedInteriorDoorTopology(building, scenario);
+  const graph = createFixedInteriorCellGraph(topology);
+  const { edgesWithMacAddresses } = graph;
+  const addresses = [...edgesWithMacAddresses()];
+  assert.deepEqual(
+    addresses.map((a) => a.edge),
+    [...graph.edges()],
+  );
+  const slots = addresses.flatMap((a) => a.aliases.map((s) => JSON.stringify(s)));
+  assert.equal(new Set(slots).size, slots.length);
+  const doors = addresses.filter((a) => a.owner.kind === "door");
+  assert.deepEqual(
+    doors.map((a) => a.owner),
+    [
+      { kind: "door", openingId: "ab", ordinal: 0 },
+      { kind: "door", openingId: "ab", ordinal: 1 },
+      { kind: "door", openingId: "ac", ordinal: 0 },
+    ],
+  );
+  assert.deepEqual(
+    doors.map((a) => a.aliases),
+    [
+      [
+        { roomId: "a", axis: "x", index: 5 },
+        { roomId: "b", axis: "x", index: 4 },
+      ],
+      [
+        { roomId: "a", axis: "x", index: 11 },
+        { roomId: "b", axis: "x", index: 12 },
+      ],
+      [
+        { roomId: "a", axis: "y", index: 5 },
+        { roomId: "c", axis: "y", index: 1 },
+      ],
+    ],
+  );
+  const z = addresses.find(({ edge }) => edge.axis === "z" && edge.minusCell === 0);
+  assert.deepEqual(z, {
+    edge: { axis: "z", minusCell: 0, plusCell: 4, openingId: null },
+    owner: { kind: "room", roomId: "a", axis: "z", index: 4 },
+    aliases: [{ roomId: "a", axis: "z", index: 4 }],
+  });
+  scenario.openingStates[1] = { openingId: "ac", mode: "closed", angleRad: 0, shutter: null };
+  const closed = [
+    ...createFixedInteriorCellGraph(
+      createFixedInteriorDoorTopology(building, scenario),
+    ).edgesWithMacAddresses(),
+  ];
+  assert.equal(closed.length, addresses.length - 1);
+  assert(!closed.some((a) => a.owner.openingId === "ac"));
+});
