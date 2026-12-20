@@ -9,6 +9,7 @@ import {
 import {
   createSealedMacOperators,
   projectSealedVelocity,
+  projectClosedInteriorFaceRatesReference,
   solveClosedInteriorCellPressure,
   MAX_PRESSURE_ITERATIONS,
   MAX_PRESSURE_FACE_VISITS,
@@ -387,6 +388,28 @@ test("the sealed MAC box preserves cross-room circulation only for a fully open 
   }
   assert.ok(norm(op.divergence(sealedPartitionResult)) < 1e-10);
   assert.ok(partitionFaces.every((i) => sealedPartitionResult.x[i] === 0));
+  for (const [top, first, expected] of [
+    [graph, predictor, mac.velocity],
+    [closed, sealedPartitionInput, sealedPartitionResult],
+  ]) {
+    const rates = Float64Array.from(top.edges(), (e) => first[e.axis][mapFace(e)] * top.faceAreaM2);
+    const original = rates.slice();
+    const projected = projectClosedInteriorFaceRatesReference(top, rates, dt, rho);
+    assert.deepEqual(rates, original);
+    assert.ok(norm(projected.correctedOutwardM3PerS) < 1e-10);
+    for (const [i, e] of [...top.edges()].entries())
+      near(projected.correctedM3PerS[i] / top.faceAreaM2, expected[e.axis][mapFace(e)], 1e-8);
+  }
+  assert.throws(
+    () =>
+      projectClosedInteriorFaceRatesReference(
+        closed,
+        new Float64Array([...graph.edges()].length),
+        dt,
+        rho,
+      ),
+    /real oriented edge/,
+  );
   const wrongGeometry = projectSealedVelocity(mesh, sealedPartitionInput, dt, rho);
   assert.ok(Math.max(...partitionFaces.map((i) => Math.abs(wrongGeometry.velocity.x[i]))) > 0.1);
 });

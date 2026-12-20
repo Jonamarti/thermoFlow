@@ -206,4 +206,7 @@ export {
   sampleInteriorDoorPressureGradient,
 } from "./interior-door-pressure-gradient.js";
 
-export { solveClosedInteriorCellPressure } from "./interior-cell-pressure-reference.js";
+export {
+  projectClosedInteriorFaceRatesReference,
+  solveClosedInteriorCellPressure,
+} from "./interior-cell-pressure-reference.js";
