@@ -1,10 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { scenarioBuildingKey } from "../../dist/packages/domain/src/index.js";
-import { createSealedMacGrid } from "../../dist/packages/mesh/src/index.js";
+import {
+  createFixedInteriorCellGraph,
+  createFixedInteriorDoorTopology,
+  createSealedMacGrid,
+} from "../../dist/packages/mesh/src/index.js";
 import {
   createSealedMacOperators,
   projectSealedVelocity,
+  solveClosedInteriorCellPressure,
   MAX_PRESSURE_ITERATIONS,
   MAX_PRESSURE_FACE_VISITS,
 } from "../../dist/packages/physics/src/index.js";
@@ -268,4 +273,120 @@ test("result arrays are independent, with frozen records", () => {
   a.pressurePa.fill(999);
   a.correctionPotentialM2S.fill(999);
   assert.deepEqual(projectSealedVelocity(grid, u, dt, rho), expected);
+});
+
+test("the sealed MAC box preserves cross-room circulation only for a fully open partition", () => {
+  const mesh = box(2, 1, 1, 0.5),
+    op = createSealedMacOperators(mesh);
+  const building = {
+    schemaVersion: 1,
+    id: "two-room-equivalent",
+    heightM: 1,
+    rooms: [
+      { id: "a", xM: 0, yM: 0, widthM: 1, depthM: 1 },
+      { id: "b", xM: 1, yM: 0, widthM: 1, depthM: 1 },
+    ],
+    openings: [
+      {
+        id: "ab",
+        wallId: "x:1000:0:1000",
+        kind: "door",
+        offsetM: 0,
+        widthM: 1,
+        sillM: 0,
+        heightM: 1,
+        operation: "hinged",
+        hinge: "start",
+        swing: "positive",
+        shutter: false,
+      },
+    ],
+  };
+  const scenario = {
+    schemaVersion: 1,
+    buildingId: building.id,
+    buildingKey: scenarioBuildingKey(building),
+    roomTemperatures: building.rooms.map((r) => ({ roomId: r.id, temperatureK: 300 })),
+    exteriorTemperatureK: 300,
+    openingStates: [{ openingId: "ab", mode: "hinged", angleRad: Math.PI / 2, shutter: null }],
+    mesh: { cellSizeM: 0.5 },
+    time: { durationS: 1, maxStepS: 0.1 },
+  };
+  const graph = createFixedInteriorCellGraph(createFixedInteriorDoorTopology(building, scenario));
+  // Room-major graph IDs versus one-box IDs: split the x index in halves.
+  const xyz = (i) => [(i % 2) + 2 * Math.floor(i / 8), (i >> 1) % 2, (i >> 2) % 2];
+  const macCell = (i) => mesh.cellIndex(...xyz(i));
+  const mapFace = ({ axis, plusCell }) => mesh.faceIndex(axis, ...xyz(plusCell));
+
+  // Add circulation on a 2-by-2 loop spanning the removed wall.
+  const cycle = op.zeroFaceField();
+  cycle.x[mesh.faceIndex("x", 2, 0, 0)] = 1;
+  cycle.y[mesh.faceIndex("y", 2, 1, 0)] = 1;
+  cycle.x[mesh.faceIndex("x", 2, 1, 0)] = -1;
+  cycle.y[mesh.faceIndex("y", 1, 1, 0)] = -1;
+  assert.ok(op.divergence(cycle).every((x) => x === 0));
+  const potential = Float64Array.from({ length: graph.cellCount }, (_, i) => ((i * 3) % 17) / 10);
+  const gradient = op.gradient(potential);
+  const predictor = op.zeroFaceField();
+  for (const axis of axes) predictor[axis].set(cycle[axis].map((x, i) => x + gradient[axis][i]));
+  const div = op.divergence(predictor);
+  const rhs = Float64Array.from(
+    { length: graph.cellCount },
+    (_, i) => -div[macCell(i)] * graph.cellVolumeM3,
+  );
+  const reference = solveClosedInteriorCellPressure(graph, rhs, dt, rho);
+  const mac = projectSealedVelocity(mesh, predictor, dt, rho);
+  fieldNear(mac.velocity, cycle, 1e-8);
+  for (const [i, p] of reference.pressurePa.entries())
+    near(p, mac.pressurePa[macCell(i)] - mac.pressurePa[macCell(0)], 1e-7);
+  for (const edge of graph.edges()) {
+    const { axis, minusCell, plusCell } = edge;
+    const i = mapFace(edge);
+    const correction =
+      ((dt / rho) * (reference.pressurePa[minusCell] - reference.pressurePa[plusCell])) /
+      graph.centerDistanceM;
+    near(predictor[axis][i] + correction, mac.velocity[axis][i], 1e-8);
+  }
+  assert.ok(mac.diagnostics.finalKineticEnergyJ > 0);
+
+  const closed = createFixedInteriorCellGraph(
+    createFixedInteriorDoorTopology(building, {
+      ...scenario,
+      openingStates: [{ openingId: "ab", mode: "closed", angleRad: 0, shutter: null }],
+    }),
+  );
+  const partitionFaces = [...graph.edges()].filter((e) => e.openingId === "ab").map(mapFace);
+  assert.equal(partitionFaces.length, 4);
+  const sealedPartitionInput = { x: cycle.x.slice(), y: cycle.y.slice(), z: cycle.z.slice() };
+  for (const i of partitionFaces) sealedPartitionInput.x[i] = 0;
+  const closedDiv = op.divergence(sealedPartitionInput);
+  const closedRhs = Float64Array.from(
+    { length: closed.cellCount },
+    (_, i) => -closedDiv[macCell(i)] * closed.cellVolumeM3,
+  );
+  assert.ok(norm(closedRhs) > 0);
+  const closedReference = solveClosedInteriorCellPressure(closed, closedRhs, dt, rho);
+  assert.deepEqual(
+    closedReference.components.map((e) => [e.referenceCell, e.cellCount]),
+    [
+      [0, 8],
+      [8, 8],
+    ],
+  );
+  const sealedPartitionResult = {
+    x: sealedPartitionInput.x.slice(),
+    y: sealedPartitionInput.y.slice(),
+    z: sealedPartitionInput.z.slice(),
+  };
+  for (const edge of closed.edges()) {
+    assert.equal(edge.openingId, null);
+    sealedPartitionResult[edge.axis][mapFace(edge)] +=
+      ((dt / rho) *
+        (closedReference.pressurePa[edge.minusCell] - closedReference.pressurePa[edge.plusCell])) /
+      closed.centerDistanceM;
+  }
+  assert.ok(norm(op.divergence(sealedPartitionResult)) < 1e-10);
+  assert.ok(partitionFaces.every((i) => sealedPartitionResult.x[i] === 0));
+  const wrongGeometry = projectSealedVelocity(mesh, sealedPartitionInput, dt, rho);
+  assert.ok(Math.max(...partitionFaces.map((i) => Math.abs(wrongGeometry.velocity.x[i]))) > 0.1);
 });
