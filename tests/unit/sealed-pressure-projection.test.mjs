@@ -8,8 +8,10 @@ import {
 } from "../../dist/packages/mesh/src/index.js";
 import {
   createSealedMacOperators,
+  createSealedThermalAdvection,
   projectSealedVelocity,
   projectClosedInteriorFaceRatesReference,
+  projectClosedInteriorMacVelocitiesReference,
   solveClosedInteriorCellPressure,
   MAX_PRESSURE_ITERATIONS,
   MAX_PRESSURE_FACE_VISITS,
@@ -313,7 +315,8 @@ test("the sealed MAC box preserves cross-room circulation only for a fully open 
     mesh: { cellSizeM: 0.5 },
     time: { durationS: 1, maxStepS: 0.1 },
   };
-  const graph = createFixedInteriorCellGraph(createFixedInteriorDoorTopology(building, scenario));
+  const topology = createFixedInteriorDoorTopology(building, scenario);
+  const graph = createFixedInteriorCellGraph(topology);
   // Room-major graph IDs versus one-box IDs: split the x index in halves.
   const xyz = (i) => [(i % 2) + 2 * Math.floor(i / 8), (i >> 1) % 2, (i >> 2) % 2];
   const macCell = (i) => mesh.cellIndex(...xyz(i));
@@ -350,12 +353,11 @@ test("the sealed MAC box preserves cross-room circulation only for a fully open 
   }
   assert.ok(mac.diagnostics.finalKineticEnergyJ > 0);
 
-  const closed = createFixedInteriorCellGraph(
-    createFixedInteriorDoorTopology(building, {
-      ...scenario,
-      openingStates: [{ openingId: "ab", mode: "closed", angleRad: 0, shutter: null }],
-    }),
-  );
+  const closedTopology = createFixedInteriorDoorTopology(building, {
+    ...scenario,
+    openingStates: [{ openingId: "ab", mode: "closed", angleRad: 0, shutter: null }],
+  });
+  const closed = createFixedInteriorCellGraph(closedTopology);
   const partitionFaces = [...graph.edges()].filter((e) => e.openingId === "ab").map(mapFace);
   assert.equal(partitionFaces.length, 4);
   const sealedPartitionInput = { x: cycle.x.slice(), y: cycle.y.slice(), z: cycle.z.slice() };
@@ -410,6 +412,63 @@ test("the sealed MAC box preserves cross-room circulation only for a fully open 
       ),
     /real oriented edge/,
   );
+  // Thermal bridge: transport one donor sample per corrected physical edge,
+  // then compare against the established single-box MAC donor-cell step.
+  // The cut box is an independent advection oracle only because its four
+  // interface face velocities are exactly zero after the graph projection.
+  const temperature = Float64Array.from({ length: graph.cellCount }, (_, i) => (i < 8 ? 320 : 280));
+  const wideTemperature = new Float64Array(graph.cellCount);
+  for (const [i, t] of temperature.entries()) wideTemperature[macCell(i)] = t;
+  const thermalDt = 0.125;
+  for (const [top, geom, seedField, faceField, open] of [
+    [graph, topology, predictor, mac.velocity, true],
+    [closed, closedTopology, sealedPartitionInput, sealedPartitionResult, false],
+  ]) {
+    const roomFields = new Map(
+      geom.rooms.map(({ id }) => [
+        id,
+        { x: new Float64Array(12), y: new Float64Array(12), z: new Float64Array(12) },
+      ]),
+    );
+    const addresses = [...top.edgesWithMacAddresses()];
+    for (const { edge, aliases } of addresses)
+      for (const { roomId, axis, index } of aliases)
+        roomFields.get(roomId)[axis][index] = seedField[axis][mapFace(edge)];
+    const flow = projectClosedInteriorMacVelocitiesReference(
+      geom,
+      Array.from(roomFields, ([roomId, velocitiesMps]) => ({ roomId, velocitiesMps })),
+      dt,
+      rho,
+    );
+    const next = temperature.slice();
+    let doorNetKTimesM3 = 0;
+    for (const [i, { edge: e }] of addresses.entries()) {
+      const q = flow.correctedM3PerS[i];
+      const donor = q >= 0 ? e.minusCell : e.plusCell;
+      const deltaKTimesM3 = q * temperature[donor] * thermalDt;
+      next[e.minusCell] -= deltaKTimesM3 / top.cellVolumeM3;
+      next[e.plusCell] += deltaKTimesM3 / top.cellVolumeM3;
+      if (e.openingId !== null) doorNetKTimesM3 += deltaKTimesM3;
+    }
+    const reference = createSealedThermalAdvection(mesh, faceField).step(
+      wideTemperature,
+      thermalDt,
+    );
+    for (const [i, t] of next.entries()) near(t, reference.temperatureK[macCell(i)], 1e-8);
+    near(
+      (next.slice(0, 8).reduce((a, b) => a + b, 0) - 8 * 320) * top.cellVolumeM3,
+      -doorNetKTimesM3,
+      1e-8,
+    );
+    near(
+      (next.slice(8).reduce((a, b) => a + b, 0) - 8 * 280) * top.cellVolumeM3,
+      doorNetKTimesM3,
+      1e-8,
+    );
+    near(doorNetKTimesM3, open ? 1.25 : 0, 1e-8); // (320-280)*0.25*.125
+    for (const t of next) assert.ok(t >= 280 - 1e-8 && t <= 320 + 1e-8);
+  }
+
   const wrongGeometry = projectSealedVelocity(mesh, sealedPartitionInput, dt, rho);
   assert.ok(Math.max(...partitionFaces.map((i) => Math.abs(wrongGeometry.velocity.x[i]))) > 0.1);
 });
