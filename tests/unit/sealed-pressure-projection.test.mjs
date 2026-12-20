@@ -8,6 +8,7 @@ import {
 } from "../../dist/packages/mesh/src/index.js";
 import {
   createSealedMacOperators,
+  advectClosedInteriorTemperatureReference,
   createSealedThermalAdvection,
   projectSealedVelocity,
   projectClosedInteriorFaceRatesReference,
@@ -440,14 +441,28 @@ test("the sealed MAC box preserves cross-room circulation only for a fully open 
       dt,
       rho,
     );
-    const next = temperature.slice();
+    const original = temperature.slice(),
+      beforeRates = flow.correctedM3PerS.slice();
+    const update = advectClosedInteriorTemperatureReference(
+      top,
+      flow.correctedM3PerS,
+      temperature,
+      thermalDt,
+    );
+    const next = update.temperatureK;
+    assert.deepEqual(temperature, original);
+    assert.deepEqual(flow.correctedM3PerS, beforeRates);
+    assert.ok(update.maxCourant <= 0.25 + 1e-12);
+    assert.deepEqual(
+      advectClosedInteriorTemperatureReference(top, flow.correctedM3PerS, temperature, 0)
+        .temperatureK,
+      original,
+    );
     let doorNetKTimesM3 = 0;
     for (const [i, { edge: e }] of addresses.entries()) {
       const q = flow.correctedM3PerS[i];
       const donor = q >= 0 ? e.minusCell : e.plusCell;
       const deltaKTimesM3 = q * temperature[donor] * thermalDt;
-      next[e.minusCell] -= deltaKTimesM3 / top.cellVolumeM3;
-      next[e.plusCell] += deltaKTimesM3 / top.cellVolumeM3;
       if (e.openingId !== null) doorNetKTimesM3 += deltaKTimesM3;
     }
     const reference = createSealedThermalAdvection(mesh, faceField).step(
@@ -466,6 +481,29 @@ test("the sealed MAC box preserves cross-room circulation only for a fully open 
       1e-8,
     );
     near(doorNetKTimesM3, open ? 1.25 : 0, 1e-8); // (320-280)*0.25*.125
+    if (open) {
+      assert.throws(
+        () =>
+          advectClosedInteriorTemperatureReference(top, flow.correctedM3PerS, temperature, 0.75),
+        /CFL/,
+      );
+      const unbalanced = new Float64Array(addresses.length);
+      unbalanced[addresses.findIndex(({ edge }) => edge.openingId !== null)] = 0.25;
+      assert.throws(
+        () => advectClosedInteriorTemperatureReference(top, unbalanced, temperature, thermalDt),
+        /balanced carrier/,
+      );
+      assert.throws(
+        () =>
+          advectClosedInteriorTemperatureReference(
+            top,
+            unbalanced.slice(1),
+            temperature,
+            thermalDt,
+          ),
+        /actual edge/,
+      );
+    }
     for (const t of next) assert.ok(t >= 280 - 1e-8 && t <= 320 + 1e-8);
   }
 
