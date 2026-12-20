@@ -48,14 +48,22 @@ x este, y norte y z arriba; una planta z=0 y altura común en v1. Efectuar topol
 
 La suite `tests/unit/editor-geometry-contract.test.mjs` caracteriza la base: ampliar una pared cambia su ID aunque la abertura pueda conservar su posición; un remapeo explícito conserva ID e intervalo; partir un borde en una unión T no permite pasar una ventana que cruza dos segmentos. También comprueba un cambio de adyacencia con ID idéntico y el límite de un hueco en una planta de cuatro estancias. La suite existente de plantillas sigue comprobando el round-trip canónico sin cambios. Estas pruebas no implementan el remapeo automático ni la máquina de transacciones. Antes de cerrar #150 quedan revisión del ADR y pruebas del contrato de comandos, identidad en edición, conflicto ambiguo y undo/redo. #151 y #162 necesitan el contrato mínimo de coordenadas y edición; después se pueden preparar piezas independientes según #6, sin bloquear la validación física.
 
-## Primer comando tipado (borrador)
+## Comandos tipados de rectángulos v1 (borrador)
 
 El módulo puro de aplicación `apps/web/src/editor/geometry-transaction.ts` usa
-sólo los tipos y el validador geométrico del dominio. Acepta únicamente
-`resize-room` para ancho y fondo en mm enteros, con el origen de la estancia
-fijo. Devuelve una propuesta opaca ligada al editor y a la revisión, y no
-mueve ningún hueco: sólo puede conservar su intervalo absoluto si hay un
-segmento compatible. No se conecta a páginas, persistencia, Scenario ni solver.
+sólo los tipos y el validador geométrico del dominio. Acepta `resize-room`
+para ancho y fondo (origen fijo), `add-room` para crear un rectángulo con ID
+provisto y `remove-room` para una baja explícita. Los campos geométricos de
+los comandos son mm enteros. Una baja de la última estancia devuelve
+`LAST_ROOM`: un proyecto vacío no se finge un documento v1 válido.
+
+Estos comandos no borran ni mueven huecos: sólo conservan su intervalo
+absoluto si hay un segmento compatible. En particular, intentar borrar una
+estancia y convertir con ello una puerta interior en exterior falla incluso
+si el tramo conserva el mismo ID; permanece intacto todo el documento
+aceptado. La prueba de cuatro rectángulos verifica identidad y round-trip
+del formato v1, no el guardado de proyecto del editor. No se conecta a páginas,
+persistencia, Scenario ni solver.
 
 La propuesta contiene un documento completo validado e inmutable. El commit
 puede adoptar esa misma instantánea validada sólo si sigue siendo una

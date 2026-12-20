@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createGeometryEditor } from "../../dist/apps/web/src/editor/geometry-transaction.js";
-import { serializeBuildingDocument } from "../../dist/packages/domain/src/index.js";
+import {
+  inspectBuilding,
+  serializeBuildingDocument,
+} from "../../dist/packages/domain/src/index.js";
 
 const room = (id, xM, widthM) => ({ id, xM, yM: 0, widthM, depthM: 3 });
 const window = {
@@ -109,4 +112,97 @@ test("the unchanged ID of a newly shared wall does not grandfather its exterior 
   assert.deepEqual(editor.snapshot(), before);
   code(editor.preview(0, resize(5500)), "INVALID_GEOMETRY");
   assert.deepEqual(editor.snapshot(), before);
+});
+
+const add = (roomId, xMm, yMm, widthMm, depthMm) => ({
+  type: "add-room",
+  roomId,
+  xMm,
+  yMm,
+  widthMm,
+  depthMm,
+});
+test("four rectangular rooms keep their supplied IDs and the existing window across save round-trip", () => {
+  const editor = createGeometryEditor(seed);
+  for (const cmd of [
+    add("east", 4000, 0, 3000, 3000),
+    add("south", 0, -2000, 4000, 2000),
+    add("se", 4000, -2000, 3000, 2000),
+  ]) {
+    const proposal = get(editor.preview(editor.snapshot().revision, cmd));
+    get(editor.commit(proposal));
+  }
+  const doc = editor.snapshot().document;
+  const roundTrip = inspectBuilding(JSON.parse(serializeBuildingDocument(doc)));
+  assert.deepEqual(
+    roundTrip.document.rooms.map((r) => r.id),
+    ["east", "se", "south", "west"],
+  );
+  assert.deepEqual(roundTrip.document.openings, [window]);
+  assert.equal(roundTrip.walls.filter((w) => w.negativeRoomId && w.positiveRoomId).length, 4);
+  assert.equal(roundTrip.floorAreaM2, 35);
+  assert.equal(editor.snapshot().revision, 3);
+  assert.equal(get(editor.undo()).document.rooms.length, 3);
+  assert.strictEqual(get(editor.redo()).document, doc);
+});
+
+test("adding invalid or conflicting geometry leaves history and all existing openings intact", () => {
+  const editor = createGeometryEditor(seed);
+  const old = editor.snapshot();
+  code(editor.preview(0, add("west", 4000, 0, 3000, 3000)), "INVALID_GEOMETRY");
+  code(editor.preview(0, add("w-1", 4000, 0, 3000, 3000)), "INVALID_GEOMETRY");
+  code(editor.preview(0, add("overlap", 3999, 0, 3000, 3000)), "INVALID_GEOMETRY");
+  code(editor.preview(0, add("behind", 0, 3000, 4000, 2000)), "HOST_UNRESOLVED");
+  code(editor.preview(0, add("off-grid", 4000.5, 0, 3000, 3000)), "INVALID_COMMAND");
+  assert.deepEqual(editor.snapshot(), old);
+});
+
+const remove = (roomId) => ({ type: "remove-room", roomId });
+test("remove-room preserves unaffected geometry and openings and supports exact undo/redo", () => {
+  const withAnnex = building([room("west", 0, 4), room("annex", 4, 3)], [window]);
+  const editor = createGeometryEditor(withAnnex);
+  const old = editor.snapshot();
+  const proposal = get(editor.preview(old.revision, remove("annex")));
+  assert.deepEqual(editor.snapshot(), old);
+  assert.deepEqual(
+    proposal.document.rooms.map((r) => r.id),
+    ["west"],
+  );
+  assert.deepEqual(proposal.document.openings, [window]);
+  const committed = get(editor.commit(proposal));
+  assert.equal(committed.revision, 1);
+  assert.equal(serializeBuildingDocument(committed.document), serializeBuildingDocument(seed));
+  assert.strictEqual(get(editor.undo()).document, old.document);
+  assert.strictEqual(get(editor.redo()).document, committed.document);
+});
+
+test("remove-room cannot discard openings, change the meaning of a retained opening, or delete the last room", () => {
+  const sharedDoor = {
+    ...window,
+    id: "shared-door",
+    wallId: "x:4000:0:3000",
+    kind: "door",
+    sillM: 0,
+    heightM: 2.1,
+    operation: "hinged",
+    hinge: "start",
+    swing: "positive",
+  };
+  const rooms = [room("west", 0, 4), room("annex", 4, 3)];
+  const editor = createGeometryEditor(building(rooms, [sharedDoor]));
+  const before = editor.snapshot();
+  const p = editor.preview(0, remove("annex"));
+  code(p, "HOST_UNRESOLVED");
+  assert.equal(p.error.openingId, "shared-door");
+  assert.deepEqual(editor.snapshot(), before);
+
+  const ext = createGeometryEditor(building(rooms, [window]));
+  const w = ext.snapshot();
+  code(ext.preview(0, remove("west")), "HOST_UNRESOLVED");
+  code(ext.preview(0, remove("missing")), "INVALID_COMMAND");
+  assert.deepEqual(ext.snapshot(), w);
+  const one = createGeometryEditor(seed);
+  const s = one.snapshot();
+  code(one.preview(0, remove("west")), "LAST_ROOM");
+  assert.deepEqual(one.snapshot(), s);
 });

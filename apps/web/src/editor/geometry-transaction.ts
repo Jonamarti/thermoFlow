@@ -5,13 +5,16 @@ import {
   type WallSegment,
 } from "../../../../packages/domain/src/index.js";
 
-/** Only this command is implemented. No DOM, I/O, Scenario, or solver state. */
-export type EditorCommand = Readonly<{
-  type: "resize-room";
-  roomId: string;
-  widthMm: number;
-  depthMm: number;
-}>;
+/** Initial supported v1 commands. No DOM, I/O, Scenario, or solver state. */
+type InMillimetres = {
+  readonly roomId: string;
+  readonly widthMm: number;
+  readonly depthMm: number;
+};
+export type EditorCommand =
+  | (InMillimetres & { readonly type: "resize-room" })
+  | (InMillimetres & { readonly type: "add-room"; readonly xMm: number; readonly yMm: number })
+  | { readonly type: "remove-room"; readonly roomId: string };
 
 export interface EditorSnapshot {
   readonly revision: number;
@@ -26,6 +29,7 @@ export type EditorError =
         | "STALE_PREVIEW"
         | "UNKNOWN_PREVIEW"
         | "INVALID_COMMAND"
+        | "LAST_ROOM"
         | "NO_UNDO"
         | "NO_REDO"
         | "NO_CHANGE";
@@ -108,26 +112,35 @@ export function createGeometryEditor(initial: BuildingDocument) {
 
   function preview(sourceRevision: number, command: EditorCommand): Result<EditorProposal> {
     if (sourceRevision !== revision) return fail({ code: "STALE_PREVIEW" });
-    if (
-      command.type !== "resize-room" ||
-      !integerMm(command.widthMm) ||
-      !integerMm(command.depthMm)
-    ) {
+    let rooms = accepted.document.rooms;
+    if (command.type === "remove-room") {
+      const remaining = rooms.filter((room) => room.id !== command.roomId);
+      if (remaining.length === rooms.length) return fail({ code: "INVALID_COMMAND" });
+      if (remaining.length === 0) return fail({ code: "LAST_ROOM" });
+      rooms = remaining;
+    } else if (command.type === "resize-room" || command.type === "add-room") {
+      if (!integerMm(command.widthMm) || !integerMm(command.depthMm))
+        return fail({ code: "INVALID_COMMAND" });
+      const dimensions = { widthM: command.widthMm / 1000, depthM: command.depthMm / 1000 };
+      if (command.type === "resize-room") {
+        const selected = rooms.find((room) => room.id === command.roomId);
+        if (!selected) return fail({ code: "INVALID_COMMAND" });
+        if (mm(selected.widthM) === command.widthMm && mm(selected.depthM) === command.depthMm)
+          return fail({ code: "NO_CHANGE" });
+        rooms = rooms.map((room) => (room === selected ? { ...room, ...dimensions } : room));
+      } else {
+        if (!Number.isSafeInteger(command.xMm) || !Number.isSafeInteger(command.yMm))
+          return fail({ code: "INVALID_COMMAND" });
+        rooms = [
+          ...rooms,
+          { id: command.roomId, xM: command.xMm / 1000, yM: command.yMm / 1000, ...dimensions },
+        ];
+      }
+    } else {
       return fail({ code: "INVALID_COMMAND" });
     }
-    const selected = accepted.document.rooms.find((room) => room.id === command.roomId);
-    if (!selected) return fail({ code: "INVALID_COMMAND" });
-    if (mm(selected.widthM) === command.widthMm && mm(selected.depthM) === command.depthMm)
-      return fail({ code: "NO_CHANGE" });
     try {
-      const roomCandidate = {
-        ...accepted.document,
-        rooms: accepted.document.rooms.map((room) =>
-          room === selected
-            ? { ...room, widthM: command.widthMm / 1000, depthM: command.depthMm / 1000 }
-            : room,
-        ),
-      };
+      const roomCandidate = { ...accepted.document, rooms };
       const target = inspectBuilding({ ...roomCandidate, openings: [] });
       const oldById = new Map(accepted.walls.map((wall) => [wall.id, wall]));
       const openings: OpeningPlan[] = [];
