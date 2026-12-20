@@ -215,3 +215,5 @@ export {
   type InteriorRoomMacVelocity,
   projectClosedInteriorMacVelocitiesReference,
 } from "./interior-mac-projection-reference.js";
+
+export { advectClosedInteriorTemperatureReference } from "./interior-thermal-advection-reference.js";

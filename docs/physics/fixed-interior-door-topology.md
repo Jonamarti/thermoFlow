@@ -102,3 +102,13 @@ It packs each physical edge once as (q=A u), runs the detached projection
 and scatters (u=q/A) into new room fields. A shared door's two aliases
 receive the same value; closed faces remain zero. This does not update a
 runtime field or handle moving apertures.
+
+The separate bounded donor-cell step accepts projected (q) and a positive
+cell temperature. For each cell it retains (1-Delta tsum q_{out}/V) of
+its old temperature and adds each incoming donor contribution once, with
+weight (Delta t |q|/V). It rejects local carrier imbalance or CFL above
+one, and checks conservation of (sum T) (proportional to internal energy
+for this uniform-density, uniform-volume reference) and temperature bounds
+after the step. The two-room open/cut cases are compared against the
+established one-box MAC advection. No time scheduler or active solver uses
+this reference.
