@@ -24,10 +24,26 @@ La alternativa de grafo planar permite perímetros en L, tabiques parciales y di
 - **Undo/redo** se aplica al estado validado completo, incluidas las referencias. No recalcular un remapeo histórico ni generar IDs nuevos al deshacer. Una edición posterior invalida redo. #155 fija el presupuesto de historial y cómo se recupera el último guardado válido si falla el almacenamiento.
 - Un segmento v1 tiene ID derivado `axis:coordinate_mm:start_mm:end_mm`, no es identidad persistente de una pared editable. Buscar correspondencia usando eje/soporte, adyacencias con lado, intervalo longitudinal absoluto y compatibilidad interior/exterior. Si hay una sola correspondencia que conserva la abertura completa, convertir su intervalo al offset desde el nuevo extremo bajo y volver a validar. No moverla al centro ni al segmento más cercano. Si el tramo cambia de posición, permitir traslado de la abertura sólo cuando el comando lo haya indicado explícitamente. Si la abertura cruza una subdivisión, no cabe, pierde su anfitrión o hay más de una correspondencia, devolver conflicto con el ID afectado; no borrar ni recolocar en silencio. Lo mismo rige para acabados de una cara cuando se implementen.
 
+Un ID de segmento sin cambios tampoco garantiza identidad semántica. Si se
+extiende una estancia hasta el otro lado de una pared del mismo tamaño, sus
+coordenadas y su ID pueden seguir iguales, pero pasa de exterior a compartida.
+V1 acepta una puerta en ambos documentos; antes de conservarla, el editor debe
+detectar el cambio de adyacencias, informar del conflicto y requerir resolución
+explícita. No usar la coincidencia del ID como atajo de remapeo.
+
+En v1, para un eje y soporte fijos, los segmentos derivados se particionan por
+los extremos ordenados y sus interiores no se solapan. Una abertura de ancho
+positivo no puede caber completa en dos de esos segmentos; que sus extremos
+toquen la unión sí es compatible si el intervalo completo pertenece a uno.
+No tratar un cruce como dos candidatos válidos. La salida de conflicto
+ambiguo sigue siendo parte del contrato para correspondencias candidatas
+inconsistentes o para una futura topología; no relajar esa señal ni inventar
+un segundo segmento v1.
+
 ### Ejes, límites y formatos
 
 x este, y norte y z arriba; una planta z=0 y altura común en v1. Efectuar topología en milímetros enteros y entregar SI (m) al validador. Snap táctil de interfaz separado del contrato físico; la entrada exacta a milímetro no se redondea a la cuadrícula. Usar límites vigentes de v1 (128 estancias, 512 aberturas, coordenadas ±1000 m y dimensiones positivas hasta 1000 m). No confundirlos con límites de malla ni con capacidad del dispositivo. Guardado de editor versionado independiente, con migración explícita y rechazo de versiones desconocidas; no cambiar el esquema del solver ni las plantillas existentes. Versiones y longitud máximas del archivo local se cerrarán con #155 antes de persistir proyectos reales. Sólo fixtures sintéticas en el repositorio. Errores accionables propuestos: revisión obsoleta, geometría inválida, anfitrión ausente o ambiguo, abertura fuera de límites, formato o backend no admitido.
 
 ## Evidencia y salida de #150
 
-La suite `tests/unit/editor-geometry-contract.test.mjs` caracteriza la base: ampliar una pared cambia su ID aunque la abertura pueda conservar su posición; un remapeo explícito conserva ID e intervalo; partir un borde en una unión T no permite pasar una ventana que cruza dos segmentos. La suite existente de plantillas sigue comprobando el round-trip canónico sin cambios. Estas pruebas no implementan el remapeo automático ni la máquina de transacciones. Antes de cerrar #150 quedan revisión del ADR y pruebas del contrato de comandos, identidad en edición, conflicto ambiguo y undo/redo. #151 y #162 necesitan el contrato mínimo de coordenadas y edición; después se pueden preparar piezas independientes según #6, sin bloquear la validación física.
+La suite `tests/unit/editor-geometry-contract.test.mjs` caracteriza la base: ampliar una pared cambia su ID aunque la abertura pueda conservar su posición; un remapeo explícito conserva ID e intervalo; partir un borde en una unión T no permite pasar una ventana que cruza dos segmentos. También comprueba un cambio de adyacencia con ID idéntico y el límite de un hueco en una planta de cuatro estancias. La suite existente de plantillas sigue comprobando el round-trip canónico sin cambios. Estas pruebas no implementan el remapeo automático ni la máquina de transacciones. Antes de cerrar #150 quedan revisión del ADR y pruebas del contrato de comandos, identidad en edición, conflicto ambiguo y undo/redo. #151 y #162 necesitan el contrato mínimo de coordenadas y edición; después se pueden preparar piezas independientes según #6, sin bloquear la validación física.

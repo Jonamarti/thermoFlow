@@ -78,3 +78,71 @@ test("a window cannot be silently assigned across a T junction", () => {
   );
   assert.equal(pristine.openings[0].wallId, "x:4000:0:4000");
 });
+
+test("an unchanged wall ID can hide an exterior-to-shared door change", () => {
+  const door = {
+    ...windowOn("x:5000:0:3000", 1.2),
+    kind: "door",
+    sillM: 0,
+    heightM: 2.1,
+    operation: "hinged",
+    hinge: "start",
+    swing: "positive",
+  };
+  const east = makeRoom("east", 5, 0, 3, 3);
+  const old = inspectBuilding(makeBuilding([makeRoom("west", 0, 0, 4, 3), east], [door]));
+  const edited = inspectBuilding(makeBuilding([makeRoom("west", 0, 0, 5, 3), east], [door]));
+  const beforeHost = old.walls.find(({ id }) => id === door.wallId);
+  const afterHost = edited.walls.find(({ id }) => id === door.wallId);
+  assert.ok(beforeHost);
+  assert.ok(afterHost);
+  assert.deepEqual([beforeHost.negativeRoomId, beforeHost.positiveRoomId], [null, "east"]);
+  assert.deepEqual([afterHost.negativeRoomId, afterHost.positiveRoomId], ["west", "east"]);
+  // Both are valid v1 documents; the editor has to identify the semantic change.
+  assert.deepEqual(old.document.openings[0], edited.document.openings[0]);
+});
+
+test("in four rooms a full interval fits against a junction while crossing it does not", () => {
+  const west = makeRoom("west", 0, -1, 4, 4);
+  const nextRooms = [
+    west,
+    makeRoom("link", 4, 0, 2, 2),
+    makeRoom("north", 4, 2, 2, 2),
+    makeRoom("south", 5, -2, 2, 1.5),
+  ];
+  const original = inspectBuilding(
+    makeBuilding([west], [windowOn("x:4000:-1000:3000", 0.05, 0.95)]),
+  );
+  const prior = serializeBuildingDocument(original.document);
+  const split = inspectBuilding(makeBuilding(nextRooms)).walls.filter(
+    (wall) => wall.axis === "x" && wall.coordinateM === 4 && wall.negativeRoomId === "west",
+  );
+  assert.deepEqual(
+    split.map((w) => [w.startM, w.endM, w.positiveRoomId]),
+    [
+      [-1, 0, null],
+      [0, 2, "link"],
+      [2, 3, "north"],
+    ],
+  );
+  const [outside] = split;
+  assert.ok(outside);
+  const originalOpening = original.document.openings[0];
+  const assigned = inspectBuilding(
+    makeBuilding(nextRooms, [{ ...originalOpening, wallId: outside.id }]),
+  );
+  assert.equal(assigned.document.openings[0].id, originalOpening.id);
+  assert.equal(
+    Math.round(outside.startM * 1000) + Math.round(originalOpening.offsetM * 1000),
+    -950,
+  );
+  assert.equal(
+    1000 * (outside.endM - outside.startM),
+    Math.round(originalOpening.offsetM * 1000) + Math.round(originalOpening.widthM * 1000),
+  );
+  assert.throws(
+    () => inspectBuilding(makeBuilding(nextRooms, [windowOn(outside.id, 0.8, 0.4)])),
+    /exceeds wall bounds/,
+  );
+  assert.equal(serializeBuildingDocument(original.document), prior);
+});
