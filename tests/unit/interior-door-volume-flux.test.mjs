@@ -8,6 +8,7 @@ import {
 import {
   accumulateInteriorDoorVolumeFlux,
   solveClosedInteriorCellPressure,
+  projectClosedInteriorFaceRatesReference,
   sampleInteriorDoorPressureGradient,
 } from "../../dist/packages/physics/src/index.js";
 
@@ -622,5 +623,45 @@ test("cell reference preserves exact isolated rest and fails on unrepresentable 
   assert.throws(
     () => solveClosedInteriorCellPressure(mesh, Float64Array.of(0, 0, 1, 0), 0.25, 1.25),
     /component: 2/,
+  );
+});
+
+test("the reconstructed face balance uses each disconnected component's own scale", () => {
+  const mesh = createFixedInteriorCellGraph(fixture([]));
+  const edges = [...mesh.edges()];
+  const u = Float64Array.from(edges, ({ minusCell, plusCell }) =>
+    minusCell < 8
+      ? (plusCell - minusCell) * 1e30
+      : minusCell < 16
+        ? (plusCell - minusCell) * 1e-30
+        : 0,
+  );
+  const original = u.slice(),
+    projected = projectClosedInteriorFaceRatesReference(mesh, u, 0.25, 1.25);
+  assert.deepEqual(u, original);
+  assert.deepEqual(
+    projected.components.map((c) => c.referenceCell),
+    [0, 8, 16, 24],
+  );
+  assert.ok(projected.correctedToleranceM3PerS[0] > 1e15);
+  assert.ok(
+    projected.correctedToleranceM3PerS[8] > 0 && projected.correctedToleranceM3PerS[8] < 1e-41,
+  );
+  assert.ok(projected.correctedToleranceM3PerS.slice(16).every((v) => v === 0));
+  assert.ok(
+    projected.correctedOutwardM3PerS.every(
+      (v, i) => Math.abs(v) <= projected.correctedToleranceM3PerS[i],
+    ),
+  );
+  assert.ok(projected.correctedM3PerS.every((v, i) => Math.abs(v) <= Math.abs(u[i]) * 1e-12));
+  assert.throws(
+    () => projectClosedInteriorFaceRatesReference(mesh, u.slice(1), 0.25, 1.25),
+    /real oriented edge/,
+  );
+  const bad = u.slice();
+  bad[0] = NaN;
+  assert.throws(
+    () => projectClosedInteriorFaceRatesReference(mesh, bad, 0.25, 1.25),
+    /real oriented edge/,
   );
 });

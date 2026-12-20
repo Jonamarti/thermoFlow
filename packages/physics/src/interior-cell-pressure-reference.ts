@@ -13,6 +13,21 @@ export function solveClosedInteriorCellPressure(
   dtS: number,
   densityKgPerM3: number,
 ) {
+  const { pressurePa, outwardM3PerS, components } = solveWithTolerances(
+    mesh,
+    sourceM3PerS,
+    dtS,
+    densityKgPerM3,
+  );
+  return { pressurePa, outwardM3PerS, components };
+}
+
+function solveWithTolerances(
+  mesh: Graph,
+  sourceM3PerS: Float64Array,
+  dtS: number,
+  densityKgPerM3: number,
+) {
   const count = mesh.cellCount;
   if (!Number.isSafeInteger(count) || count < 1 || count > 32 || sourceM3PerS.length !== count)
     throw new RangeError("Dense reference supports 1–32 cells and one source per cell.");
@@ -81,6 +96,7 @@ export function solveClosedInteriorCellPressure(
     outwardM3PerS[minusCell]! += flux;
     outwardM3PerS[plusCell]! -= flux;
   }
+  const cellTolerance = new Float64Array(count);
   const components = Array.from(members, ([referenceCell, cells]) => {
     const maxSource = Math.max(...cells.map((i) => Math.abs(sourceM3PerS[i]!)));
     const residual = Math.max(...cells.map((i) => Math.abs(outwardM3PerS[i]! - sourceM3PerS[i]!)));
@@ -88,7 +104,64 @@ export function solveClosedInteriorCellPressure(
       64 * cells.length * Number.EPSILON * maxSource + compatibility.get(referenceCell)!;
     if (!Number.isFinite(residual) || residual > toleranceM3PerS)
       throw new RangeError("Unresolved interior cell pressure residual: " + referenceCell);
+    for (const cell of cells) cellTolerance[cell] = toleranceM3PerS;
     return { referenceCell, cellCount: cells.length, maxResidualM3PerS: residual, toleranceM3PerS };
   });
-  return { pressurePa, outwardM3PerS, components };
+  return { pressurePa, outwardM3PerS, components, cellTolerance };
+}
+
+/** One detached diagnostic projection. Face rates follow mesh.edges() order,
+ * positive minus-to-plus; closed faces have no input or output slot. Does
+ * not update a MAC field, change boundary conditions, or advance time. */
+export function projectClosedInteriorFaceRatesReference(
+  mesh: Graph,
+  provisionalM3PerS: Float64Array,
+  dtS: number,
+  densityKgPerM3: number,
+) {
+  if (!Number.isSafeInteger(mesh.cellCount) || mesh.cellCount < 1 || mesh.cellCount > 32)
+    throw new RangeError("Dense reference supports 1–32 cells.");
+  const edges = Array.from(mesh.edges());
+  if (provisionalM3PerS.length !== edges.length || !provisionalM3PerS.every(Number.isFinite))
+    throw new RangeError("Expected one finite provisional rate per real oriented edge.");
+  const outward = (rates: Float64Array) => {
+    const balance = new Float64Array(mesh.cellCount);
+    for (const [i, { minusCell, plusCell }] of edges.entries()) {
+      balance[minusCell]! += rates[i]!;
+      balance[plusCell]! -= rates[i]!;
+    }
+    return balance;
+  };
+  const initial = outward(provisionalM3PerS);
+  const { cellTolerance, ...reference } = solveWithTolerances(
+    mesh,
+    initial.map((q) => -q),
+    dtS,
+    densityKgPerM3,
+  );
+  const g = ((dtS / densityKgPerM3) * mesh.faceAreaM2) / mesh.centerDistanceM;
+  const correctedM3PerS = provisionalM3PerS.map((rate, i) => {
+    const { minusCell, plusCell } = edges[i]!;
+    return rate + g * (reference.pressurePa[minusCell]! - reference.pressurePa[plusCell]!);
+  });
+  const correctedOutwardM3PerS = outward(correctedM3PerS);
+  // Cellwise reconstruction has a second set of roundoff errors when
+  // applied to the predictor. Scale allowance only by incident face rates.
+  const scales = new Float64Array(mesh.cellCount);
+  for (const [i, { minusCell, plusCell }] of edges.entries()) {
+    const scale = Math.max(Math.abs(correctedM3PerS[i]!), Math.abs(provisionalM3PerS[i]!));
+    scales[minusCell]! += scale;
+    scales[plusCell]! += scale;
+  }
+  const correctedToleranceM3PerS = cellTolerance.map(
+    (tolerance, i) => tolerance + 32 * Number.EPSILON * scales[i]!,
+  );
+  for (const [i, residual] of correctedOutwardM3PerS.entries())
+    if (
+      !Number.isFinite(correctedToleranceM3PerS[i]) ||
+      !Number.isFinite(residual) ||
+      Math.abs(residual) > correctedToleranceM3PerS[i]!
+    )
+      throw new RangeError("Unresolved corrected cell volume balance: " + i);
+  return { ...reference, correctedM3PerS, correctedOutwardM3PerS, correctedToleranceM3PerS };
 }

@@ -79,3 +79,11 @@ rows of the ungrounded residual, including each gauge cell. It rejects a
 component with stranded source after closing a door even when the building
 sum is zero. This is a manufactured verification oracle, not the live MAC
 projection, moving-door handling, or a calibrated model of door flow.
+
+The detached projection adapter accepts one provisional volumetric rate per
+actual oriented edge, in graph iteration order. Blocked faces are absent, not
+zero-weight edges. It rechecks the reconstructed balance per cell after
+adding the face correction, with the solve's own component tolerance plus
+Float64 roundoff scaled by the rates incident on that cell. A high-rate closed
+component cannot mask an unresolved low-rate component. The adapter does not
+replace the runtime storage or apply a geometry change.
