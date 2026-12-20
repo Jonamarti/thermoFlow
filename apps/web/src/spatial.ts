@@ -112,6 +112,10 @@ function syncProbeInputs(): void {
 
 function setProbe(column: number, row: number): void {
   sliceCell(simulation.grid, plane, layerInput.valueAsNumber, column, row);
+  if (column === probeColumn && row === probeRow) {
+    syncProbeInputs();
+    return;
+  }
   probeColumn = column;
   probeRow = row;
   syncProbeInputs();
