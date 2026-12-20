@@ -30,3 +30,28 @@ At the finest tested step the 0.50 m case gives 0.05217 m³ and
 change in this fixture, so simply taking a smaller timestep does not
 remove the observed mesh sensitivity. This is not a spatial convergence,
 order, or physical validation claim.
+
+## Whole-door chain control (three rooms)
+
+The #90 three-room fixture uses three adjacent 1 m cubes at 0.5 m grid spacing
+(24 cells). The starting temperatures are 310/290/290 K. It advances 16 fixed
+steps at 0.0625 s using the same physical Boussinesq predictor but separate
+pressure and thermal discretization implementations. The room graph uses the
+dense graph projection and graph donor-cell reference. The comparison uses the
+existing sealed rectangular separable pressure projection and sealed donor cell,
+with no room graph: one 3 m box for two whole doors, or one 2 m box plus an
+independent 1 m box when the second door is closed.
+
+Compare temperature and every velocity face after each step in physical
+coordinates, including both aliases at each shared seam. Each step also checks
+cell and door volume balance and reconciles each room's change in
+temperature-times-volume (K m³; proportional to sensible heat for uniform
+volumetric heat capacity) against the signed donor transport at its actual
+doors. C gains measurable heat only through the open B/C door; B and C start
+equally cold, so first-step transfer at that door is zero to roundoff even
+though the pressure field is coupled. Closing B/C leaves C at 290 K.
+
+Run `npm run build && node --test tests/unit/interior-three-room-coupled.test.mjs`.
+This tests topology and coupling for aligned whole apertures, not partial-jamb
+accuracy, a viscosity model, spatial convergence, or a runnable multi-room
+solver. No browser or runtime setting changes.
