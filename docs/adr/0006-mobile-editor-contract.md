@@ -80,3 +80,19 @@ documento, no el token ni su revisión: una confirmación demorada sigue obsolet
 aunque Undo haya vuelto a los mismos bytes; ese rechazo tampoco consume Redo.
 El resto de comandos, tamaño del historial persistido y revisión del ADR quedan
 pendientes. No es el editor móvil ni habilita nueva topología.
+
+### Desplazar un tabique compartido: alcance mínimo validable
+
+Una selección de pared pertenece a la revisión desde la que se obtuvo. El
+comando recibe el ID derivado y una coordenada perpendicular en mm; un solo
+commit ajusta ambos rectángulos y conserva el contorno conjunto. Las aberturas
+del tabique se desplazan únicamente con ese gesto explícito, sin cambiar sus
+IDs, posición longitudinal, dimensiones ni sentido. Las de otras paredes
+conservan su posición absoluta o bloquean el gesto si no caben o cambian de
+soporte. Undo/redo restaura todo el conjunto.
+
+El primer caso acepta sólo lados completos de dos rectángulos. No permite
+colapsar habitaciones, arrastrar tramos parciales ni resolver encuentros con
+una tercera estancia en la zona barrida. El rechazo no altera el plano ni el
+historial. Sin interfaz táctil, nuevas paredes libres, persistencia, materiales
+ni cambios en Scenario o el solver. No cierra #153 ni #154.

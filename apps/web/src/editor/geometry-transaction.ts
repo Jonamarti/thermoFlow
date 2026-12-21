@@ -15,6 +15,7 @@ export type EditorCommand =
   | (InMillimetres & { readonly type: "resize-room" })
   | (InMillimetres & { readonly type: "add-room"; readonly xMm: number; readonly yMm: number })
   | { readonly type: "remove-room"; readonly roomId: string }
+  | { readonly type: "move-shared-wall"; readonly wallId: string; readonly coordinateMm: number }
   | {
       readonly type: "move-room";
       readonly roomId: string;
@@ -37,6 +38,7 @@ export type EditorError =
         | "UNKNOWN_PREVIEW"
         | "INVALID_COMMAND"
         | "LAST_ROOM"
+        | "SHARED_WALL_UNSUPPORTED"
         | "NO_UNDO"
         | "NO_REDO"
         | "NO_CHANGE";
@@ -107,6 +109,86 @@ function preserveOpening(
   return success({ ...opening, wallId: first.id, offsetM: (start - mm(first.startM)) / 1000 });
 }
 
+type WallMove = {
+  readonly rooms: BuildingDocument["rooms"];
+  readonly delta: { readonly xMm: number; readonly yMm: number };
+};
+
+function moveSharedWall(
+  rooms: BuildingDocument["rooms"],
+  wall: WallSegment | undefined,
+  coordinateMm: number,
+): Result<WallMove> {
+  if (!Number.isSafeInteger(coordinateMm)) return fail({ code: "INVALID_COMMAND" });
+  if (!wall || !wall.negativeRoomId || !wall.positiveRoomId)
+    return fail({ code: "SHARED_WALL_UNSUPPORTED" });
+  const negative = rooms.find((room) => room.id === wall.negativeRoomId);
+  const positive = rooms.find((room) => room.id === wall.positiveRoomId);
+  if (!negative || !positive) return fail({ code: "SHARED_WALL_UNSUPPORTED" });
+
+  const vertical = wall.axis === "x";
+  const bounds = (room: BuildingDocument["rooms"][number]) => {
+    const normalStart = mm(vertical ? room.xM : room.yM);
+    const tangentStart = mm(vertical ? room.yM : room.xM);
+    return {
+      normalStart,
+      normalEnd: normalStart + mm(vertical ? room.widthM : room.depthM),
+      tangentStart,
+      tangentEnd: tangentStart + mm(vertical ? room.depthM : room.widthM),
+    };
+  };
+  const n = bounds(negative);
+  const p = bounds(positive);
+  const old = mm(wall.coordinateM);
+  const start = mm(wall.startM);
+  const end = mm(wall.endM);
+  if (
+    n.normalEnd !== old ||
+    p.normalStart !== old ||
+    n.tangentStart !== start ||
+    n.tangentEnd !== end ||
+    p.tangentStart !== start ||
+    p.tangentEnd !== end
+  )
+    return fail({ code: "SHARED_WALL_UNSUPPORTED" });
+  if (coordinateMm === old) return fail({ code: "NO_CHANGE" });
+  if (coordinateMm <= n.normalStart || coordinateMm >= p.normalEnd)
+    return fail({ code: "INVALID_GEOMETRY", message: "The partition would collapse a room." });
+
+  const from = Math.min(old, coordinateMm);
+  const to = Math.max(old, coordinateMm);
+  // A third room touching the swept closure could change a T junction.
+  // Leave these moves unsupported until a multi-wall contract exists.
+  for (const room of rooms) {
+    if (room === negative || room === positive) continue;
+    const r = bounds(room);
+    if (
+      r.normalStart <= to &&
+      r.normalEnd >= from &&
+      r.tangentStart <= end &&
+      r.tangentEnd >= start
+    )
+      return fail({ code: "SHARED_WALL_UNSUPPORTED" });
+  }
+  const negativeSize = (coordinateMm - n.normalStart) / 1000;
+  const positiveSize = (p.normalEnd - coordinateMm) / 1000;
+  const position = coordinateMm / 1000;
+  const moved = rooms.map((room) => {
+    if (room === negative)
+      return vertical ? { ...room, widthM: negativeSize } : { ...room, depthM: negativeSize };
+    if (room === positive)
+      return vertical
+        ? { ...room, xM: position, widthM: positiveSize }
+        : { ...room, yM: position, depthM: positiveSize };
+    return room;
+  });
+  const travel = coordinateMm - old;
+  return success({
+    rooms: moved,
+    delta: { xMm: vertical ? travel : 0, yMm: vertical ? 0 : travel },
+  });
+}
+
 export function createGeometryEditor(initial: BuildingDocument) {
   let accepted = inspectBuilding(initial);
   let revision = 0;
@@ -124,6 +206,7 @@ export function createGeometryEditor(initial: BuildingDocument) {
   function preview(sourceRevision: number, command: EditorCommand): Result<EditorProposal> {
     if (sourceRevision !== revision) return fail({ code: "STALE_PREVIEW" });
     let rooms = accepted.document.rooms;
+    let wallMove: { readonly wallId: string; readonly delta: WallMove["delta"] } | undefined;
     let transport:
       | {
           ids: ReadonlySet<string>;
@@ -132,7 +215,13 @@ export function createGeometryEditor(initial: BuildingDocument) {
           roomId: string;
         }
       | undefined;
-    if (command.type === "remove-room") {
+    if (command.type === "move-shared-wall") {
+      const wall = accepted.walls.find(({ id }) => id === command.wallId);
+      const moved = moveSharedWall(rooms, wall, command.coordinateMm);
+      if (!moved.ok) return moved;
+      rooms = moved.value.rooms;
+      wallMove = { wallId: command.wallId, delta: moved.value.delta };
+    } else if (command.type === "remove-room") {
       const remaining = rooms.filter((room) => room.id !== command.roomId);
       if (remaining.length === rooms.length) return fail({ code: "INVALID_COMMAND" });
       if (remaining.length === 0) return fail({ code: "LAST_ROOM" });
@@ -205,7 +294,8 @@ export function createGeometryEditor(initial: BuildingDocument) {
           if (exclusiveOwner !== delta.roomId)
             return fail({ code: "OPENING_NOT_MOVABLE", openingId: opening.id });
         }
-        const result = preserveOpening(opening, source, target.walls, delta);
+        const carried = wallMove?.wallId === source.id ? wallMove.delta : delta;
+        const result = preserveOpening(opening, source, target.walls, carried);
         if (!result.ok) return result;
         openings.push(result.value);
       }
